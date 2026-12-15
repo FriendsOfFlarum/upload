@@ -28,6 +28,7 @@ use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Psr\Http\Message\UploadedFileInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class UploadHandler
@@ -139,6 +140,9 @@ class UploadHandler
                         ]);
 
                         $response = $file;
+                    } else {
+                        // The disk returns false without saying why.
+                        resolve(LoggerInterface::class)->error("[FoF Upload] Could not write $file->path to private storage.");
                     }
                 } else {
                     $response = $adapter->upload(

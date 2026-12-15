@@ -65,7 +65,8 @@ fof-upload:
       s3_endpoint: |
         The provider's S3 API URL — not your bucket's public URL. Amazon S3 does not need one.
       s3_acl: |
-        Applied to each uploaded object. Leave blank for the provider default (usually private).
+        Sent with each uploaded object. Leave blank to send none: the provider's or bucket's default applies (usually private).
+        Keep it blank for Amazon S3 buckets with ACLs disabled, the default since April 2023.
         Use <code>public-read</code> if files must be readable directly from the bucket.
       s3_acl_unsupported: |
         {provider} does not support ACLs. Control public access in the provider's own dashboard instead.
@@ -298,6 +299,7 @@ fof-upload:
       cannot_write_to_disk: Cannot write to disk.
       upload_blocked_by_php_extension: A php extension blocked the upload.
       no_files_made_it_to_upload: Please upload files no larger than {max} kb.
+      storage_failed: The file could not be saved to storage. Please try again, and contact an administrator if it keeps happening.
   lib:
     upload-shared-file-modal:
       title: New shared file

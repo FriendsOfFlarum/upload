@@ -20,6 +20,7 @@ use FoF\Upload\File;
 use League\Flysystem\Config;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\FilesystemException;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 abstract class Flysystem implements UploadAdapter
@@ -74,6 +75,8 @@ abstract class Flysystem implements UploadAdapter
         try {
             $this->adapter->{$method}($file->path, $contents, $this->getConfig());
         } catch (FilesystemException $e) {
+            $this->logWriteFailure($file->path, $e);
+
             return false;
         }
 
@@ -89,8 +92,9 @@ abstract class Flysystem implements UploadAdapter
                 $this->adapter->write($thumbPath, $file->thumbnailContent, $this->getConfig());
                 $file->thumbnail_path = $thumbPath;
                 $this->generateThumbnailUrl($file);
-            } catch (FilesystemException) {
+            } catch (FilesystemException $e) {
                 // Non-fatal — thumbnail is optional; continue without it.
+                $this->logWriteFailure($thumbPath, $e);
             } finally {
                 $file->thumbnailContent = null; // free memory
             }
@@ -163,9 +167,16 @@ abstract class Flysystem implements UploadAdapter
             $this->generateThumbnailUrl($file);
 
             return true;
-        } catch (FilesystemException) {
+        } catch (FilesystemException $e) {
+            $this->logWriteFailure($thumbPath, $e);
+
             return false;
         }
+    }
+
+    private function logWriteFailure(string $path, FilesystemException $e): void
+    {
+        resolve(LoggerInterface::class)->error("[FoF Upload] Could not write $path to storage: {$e->getMessage()}");
     }
 
     /**
