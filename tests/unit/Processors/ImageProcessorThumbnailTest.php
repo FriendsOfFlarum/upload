@@ -355,4 +355,20 @@ class ImageProcessorThumbnailTest extends TestCase
 
         $this->assertNull($file->thumbnailContent);
     }
+
+    #[Test]
+    public function stored_contents_are_not_interpreted_as_a_local_file_path(): void
+    {
+        $file = new File();
+        $file->type = 'image/jpeg';
+
+        $this->makeProcessor([
+            'fof-upload.generateThumbnails' => true,
+            'fof-upload.thumbnailWebp'      => true,
+            'fof-upload.thumbnailMaxWidth'  => 800,
+            'fof-upload.thumbnailQuality'   => 80,
+        ])->generateThumbnailFromContents($file, $this->makeSourceImage());
+
+        $this->assertFalse(isset($file->thumbnailContent), 'A local file was read.');
+    }
 }

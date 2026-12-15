@@ -18,6 +18,7 @@ use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
@@ -32,6 +33,9 @@ class ImageProcessor implements Processable
     public const PROCESSED_TYPES = ['image/jpeg', 'image/png', 'image/gif'];
 
     protected \Illuminate\Contracts\Filesystem\Filesystem $assetsDir;
+
+    /** @var array{path: string, contents: string}|null */
+    private ?array $watermarkFile = null;
 
     public function __construct(
         protected SettingsRepositoryInterface $settings,
@@ -104,7 +108,7 @@ class ImageProcessor implements Processable
         }
 
         try {
-            $image = $this->imageManager->read($contents);
+            $image = $this->imageManager->read($contents, BinaryImageDecoder::class);
         } catch (Throwable) {
             // Broad on purpose: the decoders also throw ValueError (#528), and
             // an optional thumbnail must never stop the file being stored.
@@ -167,10 +171,7 @@ class ImageProcessor implements Processable
         }
 
         try {
-            // The contents, not path(): on a remote disk such as S3, path() is the object key, not a local file.
-            // get() returns null rather than throwing when the file is missing or unreadable.
-            $contents = $this->assetsDir->get($watermarkPath)
-                ?? throw new RuntimeException('The watermark file is missing or unreadable.');
+            $contents = $this->watermarkContents($watermarkPath);
 
             // Bytes only: the default decoders would also accept the contents as a local file path.
             $watermark = $this->imageManager->read($contents, BinaryImageDecoder::class);
@@ -193,5 +194,27 @@ class ImageProcessor implements Processable
         $watermark->scale(width: max(1, (int) round($image->width() * $sizePercent / 100)));
 
         $image->place($watermark, $position, $padding, $padding, $opacity);
+    }
+
+    /**
+     * Kept for the other images of the same upload, as a remote disk downloads
+     * it each time. A new watermark always gets a new path.
+     */
+    private function watermarkContents(string $path): string
+    {
+        if ($this->watermarkFile === null || $this->watermarkFile['path'] !== $path) {
+            // The contents, not path(): on a remote disk such as S3, path() is the object key, not a local file.
+            // Laravel's get() returns null when a read fails, hiding the reason; its driver throws it.
+            $contents = $this->assetsDir instanceof FilesystemAdapter
+                ? $this->assetsDir->getDriver()->read($path)
+                : $this->assetsDir->get($path);
+
+            $this->watermarkFile = [
+                'path'     => $path,
+                'contents' => $contents ?? throw new RuntimeException('The watermark file is missing or unreadable.'),
+            ];
+        }
+
+        return $this->watermarkFile['contents'];
     }
 }

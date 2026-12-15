@@ -17,7 +17,10 @@ use FoF\Upload\File;
 use FoF\Upload\Processors\ImageProcessor;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Intervention\Image\ImageManager;
+use League\Flysystem\FilesystemOperator;
+use League\Flysystem\UnableToReadFile;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -84,6 +87,11 @@ class ImageProcessorWatermarkTest extends TestCase
 
     private function processWhitePng(Filesystem $disk, ?LoggerInterface $logger = null, int $size = 200): string
     {
+        return $this->processWith($this->processor($disk, $logger), $size);
+    }
+
+    private function processor(Filesystem $disk, ?LoggerInterface $logger = null): ImageProcessor
+    {
         $settings = $this->createStub(SettingsRepositoryInterface::class);
         $settings->method('get')->willReturnCallback(fn (string $key, $default = null) => [
             'fof-upload.addsWatermarks'       => true,
@@ -97,10 +105,14 @@ class ImageProcessorWatermarkTest extends TestCase
         $factory = $this->createStub(Factory::class);
         $factory->method('disk')->willReturn($disk);
 
+        return new ImageProcessor($settings, ImageManager::gd(), $factory, $logger ?? new NullLogger());
+    }
+
+    private function processWith(ImageProcessor $processor, int $size = 200): string
+    {
         $uploadPath = $this->workDir.'/upload.png';
         file_put_contents($uploadPath, $this->png($size, $size, 255, 255, 255));
 
-        $processor = new ImageProcessor($settings, ImageManager::gd(), $factory, $logger ?? new NullLogger());
         $processor->process(new File(), new UploadedFile($uploadPath, 'upload.png', 'image/png', null, true), 'image/png');
 
         return file_get_contents($uploadPath);
@@ -179,5 +191,46 @@ class ImageProcessorWatermarkTest extends TestCase
         $result = $this->processWhitePng($this->disk($localImage), $logger);
 
         $this->assertSame([255, 255, 255], $this->cornerColor($result));
+    }
+
+    #[Test]
+    public function the_storage_error_is_logged(): void
+    {
+        $error = UnableToReadFile::fromLocation(self::WATERMARK_PATH, 'Access Denied');
+
+        $operator = $this->createStub(FilesystemOperator::class);
+        $operator->method('read')->willThrowException($error);
+
+        $disk = new FilesystemAdapter($operator, $this->createStub(\League\Flysystem\FilesystemAdapter::class));
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')
+            ->with($this->anything(), $this->callback(fn (array $context) => $context['exception'] === $error));
+
+        $this->processWhitePng($disk, $logger);
+    }
+
+    #[Test]
+    public function the_watermark_is_read_once_for_several_images(): void
+    {
+        $disk = $this->createMock(Filesystem::class);
+        $disk->expects($this->once())->method('get')->willReturn($this->png(40, 40, 255, 0, 0));
+
+        $processor = $this->processor($disk);
+
+        $this->assertSame([255, 0, 0], $this->cornerColor($this->processWith($processor)));
+        $this->assertSame([255, 0, 0], $this->cornerColor($this->processWith($processor)));
+    }
+
+    #[Test]
+    public function a_failed_read_is_tried_again_for_the_next_image(): void
+    {
+        $disk = $this->createStub(Filesystem::class);
+        $disk->method('get')->willReturnOnConsecutiveCalls(null, $this->png(40, 40, 255, 0, 0));
+
+        $processor = $this->processor($disk);
+
+        $this->assertSame([255, 255, 255], $this->cornerColor($this->processWith($processor)));
+        $this->assertSame([255, 0, 0], $this->cornerColor($this->processWith($processor)));
     }
 }

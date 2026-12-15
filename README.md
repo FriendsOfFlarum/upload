@@ -103,6 +103,10 @@ When **Watermark images** is enabled, FoF Upload stamps every uploaded JPEG or P
 4. Adjust size %, opacity, and padding to taste.
 5. Save — the settings are applied to every new image upload.
 
+The watermark must be a JPEG, PNG, GIF, WebP or BMP image of at most 2 MB. It is stored as a PNG, keeping its transparency, and scaled down to fit 2000 × 2000 pixels if it is larger. Only the first frame of an animated GIF is used.
+
+> **If the watermark can't be read** (it was deleted, or the storage it is on is unavailable), images are still uploaded, but **without** a watermark, and a warning is written to the Flarum log. Those images are not watermarked later.
+
 > **Backwards compatibility:** Existing installs that used watermarks before these settings were introduced will use the defaults on next upload: 25% width, 100% opacity, 10 px padding. Set padding to `0` to restore the previous flush-edge behaviour.
 
 ### Image Dimensions & Layout Shift Prevention
