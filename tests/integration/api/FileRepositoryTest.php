@@ -293,6 +293,60 @@ class FileRepositoryTest extends EnhancedTestCase
     }
 
     #[Test]
+    public function match_posts_links_files_without_a_uuid_only_by_url(): void
+    {
+        $referenced = $this->fileByUuid(self::UUID_URL_IN_CONTENT);
+        $orphan = $this->fileByUuid(self::UUID_NEITHER_IN_CONTENT);
+        File::query()->whereKey([$referenced->id, $orphan->id])->update(['uuid' => null]);
+
+        $this->repo()->matchPosts();
+
+        $this->assertEquals([1], $referenced->posts->modelKeys());
+        $this->assertCount(0, $orphan->posts);
+    }
+
+    #[Test]
+    public function match_posts_ignores_empty_identifiers(): void
+    {
+        $referenced = $this->fileByUuid(self::UUID_UUID_IN_CONTENT);
+        $orphan = $this->fileByUuid(self::UUID_NEITHER_IN_CONTENT);
+        $recent = $this->fileByUuid(self::UUID_RECENT);
+        File::query()->whereKey($referenced->id)->update(['url' => '']);
+        File::query()->whereKey($orphan->id)->update(['uuid' => '']);
+        File::query()->whereKey($recent->id)->update(['url' => '', 'uuid' => null]);
+
+        $this->repo()->matchPosts();
+
+        $this->assertEquals([2], $referenced->posts->modelKeys());
+        $this->assertCount(0, $orphan->posts);
+        $this->assertCount(0, $recent->posts);
+    }
+
+    #[Test]
+    public function matching_uses_sql_available_before_sqlite_3_44(): void
+    {
+        $repository = $this->repo();
+        $db = (new File())->getConnection();
+
+        if ($db->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('This test checks SQL compatibility with SQLite.');
+        }
+
+        $db->enableQueryLog();
+
+        try {
+            $repository->matchFilesForPost(Post::findOrFail(1));
+            $repository->matchPosts();
+
+            foreach (array_column($db->getQueryLog(), 'query') as $query) {
+                $this->assertDoesNotMatchRegularExpression('/\bconcat\s*\(/i', $query);
+            }
+        } finally {
+            $db->disableQueryLog();
+        }
+    }
+
+    #[Test]
     public function match_posts_does_not_link_shared_file_to_any_post(): void
     {
         $this->repo()->matchPosts();
@@ -446,6 +500,22 @@ class FileRepositoryTest extends EnhancedTestCase
 
         $this->assertEquals(1, $count, 'Only the one genuinely orphaned file should be deleted');
         $this->assertNull(File::byUuid(self::UUID_NEITHER_IN_CONTENT)->first(), 'Old orphaned file should be gone');
+    }
+
+    #[Test]
+    public function cleanup_keeps_legacy_file_referenced_by_an_xml_escaped_url(): void
+    {
+        $file = $this->fileByUuid(self::UUID_URL_IN_CONTENT);
+        $url = $file->url.'?a=1&b=2';
+        File::query()->whereKey($file->id)->update(['uuid' => null, 'url' => $url]);
+        Post::query()->whereKey(1)->update(['content' => '<r><URL url="'.str_replace('&', '&amp;', $url).'">link</URL></r>']);
+        $this->createPhysicalFile($file->path);
+
+        $this->repo()->cleanUp(Carbon::parse(self::FUTURE_DATE)->subYear(), fn () => true);
+
+        $this->assertTrue(File::query()->whereKey($file->id)->exists());
+        $root = $this->app()->getContainer()->make(Paths::class)->public.'/assets/files';
+        $this->assertFileExists($root.'/'.$file->path);
     }
 
     #[Test]
