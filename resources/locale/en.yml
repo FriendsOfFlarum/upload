@@ -249,6 +249,9 @@ fof-upload:
       guessed-extension: Default file extension (if original is not whitelisted)
       not-available: No result
   forum:
+    # Deprecated: kept for compatibility, use fof-upload.lib.* instead. Will be removed in a future major.
+    media_manager: => fof-upload.lib.media_manager
+
     display_name:
       title: Name this download
       title_plural: "Name these downloads"
@@ -261,11 +264,17 @@ fof-upload:
       upload_shared: Shared
       user_uploads: User uploads
       media: => fof-upload.lib.buttons.media
+      # Deprecated: kept for compatibility, use fof-upload.lib.* instead. Will be removed in a future major.
+      upload: => fof-upload.lib.buttons.upload
+      cancel: => fof-upload.lib.buttons.cancel
+      shared_media: => fof-upload.lib.buttons.shared_media
 
     states:
       error: Error
       unauthorized: You are not allowed to download this file
       permission_required: Permission required
+      # Deprecated: kept for compatibility, use fof-upload.lib.* instead. Will be removed in a future major.
+      loading: => fof-upload.lib.states.loading
 
     validation:
       max_size: "Uploads over {max} kb are not accepted."
