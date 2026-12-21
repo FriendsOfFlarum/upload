@@ -542,6 +542,7 @@ use FoF\Upload\File;
 
 - **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail.
 - **Writing:** check the `use` ability before you store the file, as above. It allows the uploader, shared files under the same permissions, and admins.
+- **Showing a file to every reader** (for example an uploader's own image on a public page): call `->withoutRelatedScope()` on the relationship and guard who may read it in your own resource. The rules above keep an uploader's private files away from everyone else.
 
 ## Testing and Security Measures
 
