@@ -81,7 +81,7 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
         ];
 
         $discussion = fn (int $id) => [
-            'id' => $id, 'title' => "Discussion $id", 'user_id' => self::ADMIN, 'comment_count' => 1,
+            'id'         => $id, 'title' => "Discussion $id", 'user_id' => self::ADMIN, 'comment_count' => 1,
             'created_at' => Carbon::now()->toDateTimeString(),
         ];
 
@@ -124,22 +124,22 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
     public static function visibilityCases(): array
     {
         return [
-            'guest, shared'                 => [self::GUEST, self::SHARED, false],
-            'guest, hidden shared'          => [self::GUEST, self::SHARED_HIDDEN, false],
-            'guest, a member\'s file'       => [self::GUEST, self::OWN, false],
-            'no permission, shared'         => [self::UPLOADER, self::SHARED, false],
-            'no permission, hidden shared'  => [self::UPLOADER, self::SHARED_HIDDEN, false],
-            'uploader, own file'            => [self::UPLOADER, self::OWN, true],
-            'uploader, own hidden file'     => [self::UPLOADER, self::OWN_HIDDEN, true],
-            'access-shared, shared'         => [self::VIEWER, self::SHARED, true],
-            'access-shared, hidden shared'  => [self::VIEWER, self::SHARED_HIDDEN, false],
+            'guest, shared'                  => [self::GUEST, self::SHARED, false],
+            'guest, hidden shared'           => [self::GUEST, self::SHARED_HIDDEN, false],
+            'guest, a member\'s file'        => [self::GUEST, self::OWN, false],
+            'no permission, shared'          => [self::UPLOADER, self::SHARED, false],
+            'no permission, hidden shared'   => [self::UPLOADER, self::SHARED_HIDDEN, false],
+            'uploader, own file'             => [self::UPLOADER, self::OWN, true],
+            'uploader, own hidden file'      => [self::UPLOADER, self::OWN_HIDDEN, true],
+            'access-shared, shared'          => [self::VIEWER, self::SHARED, true],
+            'access-shared, hidden shared'   => [self::VIEWER, self::SHARED_HIDDEN, false],
             'access-shared, someone else\'s' => [self::VIEWER, self::OWN, false],
-            'upload-shared, shared'         => [self::LIBRARIAN, self::SHARED, true],
-            'upload-shared, hidden shared'  => [self::LIBRARIAN, self::SHARED_HIDDEN, true],
+            'upload-shared, shared'          => [self::LIBRARIAN, self::SHARED, true],
+            'upload-shared, hidden shared'   => [self::LIBRARIAN, self::SHARED_HIDDEN, true],
             'upload-shared, someone else\'s' => [self::LIBRARIAN, self::OWN, false],
-            'admin, shared'                 => [self::ADMIN, self::SHARED, true],
-            'admin, hidden shared'          => [self::ADMIN, self::SHARED_HIDDEN, true],
-            'admin, someone else\'s'        => [self::ADMIN, self::OWN, false],
+            'admin, shared'                  => [self::ADMIN, self::SHARED, true],
+            'admin, hidden shared'           => [self::ADMIN, self::SHARED_HIDDEN, true],
+            'admin, someone else\'s'         => [self::ADMIN, self::OWN, false],
         ];
     }
 
