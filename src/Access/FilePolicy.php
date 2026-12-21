@@ -60,6 +60,27 @@ class FilePolicy extends AbstractPolicy
     }
 
     /**
+     * Whether the actor may attach the file to another model, for extensions
+     * with a writable `files` relationship.
+     */
+    public function use(User $actor, File $file): ?string
+    {
+        if ($this->owns($actor, $file)) {
+            return $this->allow();
+        }
+
+        if (!$file->shared) {
+            return null;
+        }
+
+        if ($actor->hasPermission('fof-upload.upload-shared-files')) {
+            return $this->allow();
+        }
+
+        return !$file->hidden && $actor->hasPermission('fof-upload.access-shared-files') ? $this->allow() : null;
+    }
+
+    /**
      * Compared on actor_id, so it needs no query, and a file whose uploader was
      * deleted belongs to nobody (rather than to any guest-like actor).
      */
