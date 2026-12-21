@@ -3,6 +3,7 @@ import Component, { ComponentAttrs } from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import FileManagerModal from './FileManagerModal';
 import Tooltip from 'flarum/common/components/Tooltip';
+import insertFiles from '../utils/insertFiles';
 
 interface FileManagerButtonAttrs extends ComponentAttrs {
   uploader: any;
@@ -31,6 +32,7 @@ export default class FileManagerButton extends Component<FileManagerButtonAttrs>
     // with Flarum core's ReplyComposer (both would get webpack chunk ID 378).
     app.modal.show(FileManagerModal as any, {
       uploader: this.attrs.uploader,
+      onSelect: insertFiles,
     });
   }
 }
