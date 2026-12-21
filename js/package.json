@@ -4,11 +4,11 @@
   "prettier": "@flarum/prettier-config",
   "devDependencies": {
     "@babel/runtime": "^7",
-    "@flarum/jest-config": "^2.1.1",
+    "@flarum/jest-config": "^2.1.3",
     "@flarum/prettier-config": "^1.0.0",
     "dayjs": "^1.11.21",
     "flarum-tsconfig": "^2.0.0",
-    "flarum-webpack-config": "^3.1.0",
+    "flarum-webpack-config": "^3.1.2",
     "jquery": "^4.0.0",
     "mithril": "^2.3.8",
     "prettier": "^3.3.2",
