@@ -1,6 +1,7 @@
 import app from 'flarum/forum/app';
 import { extend } from 'flarum/common/extend';
 import Alert from 'flarum/common/components/Alert';
+import type Component from 'flarum/common/Component';
 import Post from 'flarum/forum/components/Post';
 
 /**
@@ -126,42 +127,73 @@ function markDenied(el: HTMLElement): void {
   el.setAttribute('aria-label', `${el.textContent?.trim() ?? ''} — ${reasonText}`);
 }
 
-export default function downloadButtonInteraction(): void {
-  extend(Post.prototype, 'oncreate', function (this: InstanceType<typeof Post>) {
-    const $targets = this.$('[data-fof-upload-download-uuid]');
+interface DownloadContext {
+  /** Whether the actor may not download here. The server checks again. */
+  denied: boolean;
+  /** The post the download starts from. Left out where there is none, like in a private message. */
+  postId?: string;
+}
 
-    // Mark gated downloads so they read as deliberately locked rather than
-    // broken. The element still renders — the requirement is that users without
-    // permission can see a download exists.
-    const canDownload = app.forum.attribute<boolean>('fof-upload.canDownload');
+function downloadUrl(uuid: string, postId?: string): string {
+  const url = `${app.forum.attribute('apiUrl')}/fof/download/${encodeURIComponent(uuid)}`;
+
+  // Without a post, the server scopes the download to every discussion the file was posted in.
+  if (postId === undefined) return url;
+
+  return `${url}/${encodeURIComponent(postId)}/${encodeURIComponent(app.session.csrfToken ?? '')}`;
+}
+
+/**
+ * Make the download buttons rendered inside a post or message work.
+ *
+ * Safe to run again on the same elements: editing or restoring replaces the
+ * rendered HTML, so this has to follow every update, not just the first render.
+ */
+function bindDownloadButtons($targets: JQuery, { denied, postId }: DownloadContext): void {
+  // Mark gated downloads so they read as deliberately locked rather than
+  // broken. The element still renders — the requirement is that users without
+  // permission can see a download exists.
+  if (denied) {
+    $targets.each((_: number, el: HTMLElement) => markDenied(el));
+  }
+
+  // Namespaced, so that click handlers of other extensions survive an update.
+  $targets.off('click.fofUpload').on('click.fofUpload', (e: JQuery.TriggeredEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (denied) {
+      showDenialAlert(app.translator.trans('fof-upload.forum.states.unauthorized', {}, true));
+      return;
+    }
+
+    const target = e.currentTarget as HTMLElement;
+
+    window.open(downloadUrl(target.dataset.fofUploadDownloadUuid || '', postId));
+  });
+}
+
+const BUTTON_SELECTOR = '[data-fof-upload-download-uuid]';
+
+export default function downloadButtonInteraction(): void {
+  const canDownload = () => !!app.forum.attribute<boolean>('fof-upload.canDownload');
+
+  extend(Post.prototype, ['oncreate', 'onupdate'], function (this: InstanceType<typeof Post>) {
+    // Covers both the global permission and per-tag scoping (flarum/tags).
+    // canDownloadInTag is only present when tags is enabled, so an undefined
+    // value must not block the click.
     const discussion = this.attrs.post.discussion();
     const canDownloadInTag = discussion?.attribute('canDownloadFiles') as boolean | undefined;
 
-    const denied = !canDownload || canDownloadInTag === false;
-
-    if (denied) {
-      $targets.each((_: number, el: HTMLElement) => markDenied(el));
-    }
-
-    $targets.unbind('click').on('click', (e: JQuery.TriggeredEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      // Covers both the global permission and per-tag scoping (flarum/tags).
-      // canDownloadInTag is only present when tags is enabled, so an undefined
-      // value must not block the click.
-      if (denied) {
-        showDenialAlert(app.translator.trans('fof-upload.forum.states.unauthorized', {}, true));
-        return;
-      }
-
-      const target = e.currentTarget as HTMLElement;
-      let url = app.forum.attribute('apiUrl') + '/fof/download';
-      url += '/' + encodeURIComponent(target.dataset.fofUploadDownloadUuid || '');
-      url += '/' + encodeURIComponent(this.attrs.post.id() ?? '');
-      url += '/' + encodeURIComponent(app.session.csrfToken);
-
-      window.open(url);
+    bindDownloadButtons(this.$(BUTTON_SELECTOR), {
+      denied: !canDownload() || canDownloadInTag === false,
+      postId: this.attrs.post.id() ?? '',
     });
+  });
+
+  // flarum/messages is optional and loads its page lazily. Where it is not
+  // enabled, this never runs.
+  extend('ext:flarum/messages/forum/components/Message', ['oncreate', 'onupdate'], function (this: Component) {
+    bindDownloadButtons(this.$(BUTTON_SELECTOR), { denied: !canDownload() });
   });
 }
