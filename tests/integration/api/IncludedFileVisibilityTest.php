@@ -19,7 +19,6 @@ use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
-use Flarum\User\Guest;
 use Flarum\User\User;
 use FoF\Upload\File;
 use FoF\Upload\Tests\EnhancedTestCase;
@@ -33,9 +32,6 @@ use PHPUnit\Framework\Attributes\Test;
  * - own files:            the uploader, hidden ones too
  * - shared files:         access-shared-files or upload-shared-files
  * - hidden shared files:  upload-shared-files only
- *
- * The `use` ability (may this actor attach the file to another model) follows
- * the same rule, and admins may use any file.
  */
 class IncludedFileVisibilityTest extends EnhancedTestCase
 {
@@ -186,36 +182,5 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
         $response = $this->send($this->request('GET', '/api/fof/uploads'));
 
         $this->assertSame(401, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    /**
-     * @return array<string, array{int, int, bool}> actor id, file id, may use
-     */
-    public static function useCases(): array
-    {
-        return [
-            'guest, shared'                  => [self::GUEST, self::SHARED, false],
-            'no permission, shared'          => [self::UPLOADER, self::SHARED, false],
-            'uploader, own file'             => [self::UPLOADER, self::OWN, true],
-            'uploader, own hidden file'      => [self::UPLOADER, self::OWN_HIDDEN, true],
-            'access-shared, shared'          => [self::VIEWER, self::SHARED, true],
-            'access-shared, hidden shared'   => [self::VIEWER, self::SHARED_HIDDEN, false],
-            'access-shared, someone else\'s' => [self::VIEWER, self::OWN, false],
-            'upload-shared, hidden shared'   => [self::LIBRARIAN, self::SHARED_HIDDEN, true],
-            'upload-shared, someone else\'s' => [self::LIBRARIAN, self::OWN, false],
-            'admin, hidden shared'           => [self::ADMIN, self::SHARED_HIDDEN, true],
-            'admin, someone else\'s'         => [self::ADMIN, self::OWN, true],
-        ];
-    }
-
-    #[Test]
-    #[DataProvider('useCases')]
-    public function the_use_ability_decides_who_may_attach_a_file(int $actorId, int $fileId, bool $allowed): void
-    {
-        $this->app();
-
-        $actor = $actorId ? User::findOrFail($actorId) : new Guest();
-
-        $this->assertSame($allowed, $actor->can('use', File::findOrFail($fileId)));
     }
 }

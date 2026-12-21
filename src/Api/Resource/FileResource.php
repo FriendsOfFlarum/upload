@@ -53,10 +53,9 @@ class FileResource extends Resource\AbstractDatabaseResource
     {
         $actor = $context->getActor();
 
-        // Core also runs this scope for `files` that another resource includes,
-        // eager loads or writes to a relationship. Those follow the file's
-        // visibility, not the listing rules below, and must not fail the
-        // outer request for guests.
+        // Core also runs this scope for `files` that another resource includes
+        // or eager loads. Those follow the file's visibility, not the listing
+        // rules below, and must not fail the outer request for guests.
         if (!$context->collection instanceof self) {
             $query->whereVisibleTo($actor);
 
