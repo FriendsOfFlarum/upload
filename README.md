@@ -506,6 +506,43 @@ php flarum fof:upload:purge-private-thumbnails --dry-run
 php flarum fof:upload:purge-private-thumbnails
 ```
 
+## For extension developers
+
+### Relating your models to uploaded files
+
+Expose a file on your own resource as a `files` relationship:
+
+```php
+use Flarum\Api\Context;
+use Flarum\Api\Resource\DiscussionResource;
+use Flarum\Api\Schema;
+use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use FoF\Upload\File;
+
+(new Extend\Model(Discussion::class))
+    ->belongsTo('coverImage', File::class, 'cover_image_id'),
+
+(new Extend\ApiResource(DiscussionResource::class))
+    ->fields(fn () => [
+        Schema\Relationship\ToOne::make('coverImage')
+            ->type('files')
+            ->includable()
+            ->nullable()
+            ->writable()
+            ->set(function (Discussion $discussion, ?File $file, Context $context) {
+                if ($file) {
+                    $context->getActor()->assertCan('use', $file);
+                }
+
+                $discussion->coverImage()->associate($file);
+            }),
+    ]),
+```
+
+- **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail.
+- **Writing:** check the `use` ability before you store the file, as above. It allows the uploader, shared files under the same permissions, and admins.
+
 ## Testing and Security Measures
 
 FoF Upload includes **automated tests** to ensure:
