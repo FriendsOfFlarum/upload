@@ -87,6 +87,9 @@ function swapToLockIcon(icon: Element): void {
   icon.className = [...kept, 'fa-lock'].join(' ');
 }
 
+/** How to take back what markDenied() changed, for each locked download. */
+const locked = new WeakMap<HTMLElement, () => void>();
+
 /**
  * Mark a rendered download as locked.
  *
@@ -103,7 +106,10 @@ function swapToLockIcon(icon: Element): void {
  * rather than locked; the padlock and the stated reason carry the meaning.
  */
 function markDenied(el: HTMLElement): void {
-  if (el.classList.contains('fof-upload-download-denied')) return;
+  if (locked.has(el)) return;
+
+  const ariaLabel = el.getAttribute('aria-label');
+  const icons = Array.from(el.querySelectorAll('i'), (icon) => ({ icon, className: icon.className }));
 
   el.classList.add('fof-upload-download-denied');
   el.setAttribute('aria-disabled', 'true');
@@ -114,17 +120,30 @@ function markDenied(el: HTMLElement): void {
 
   const reasonText = app.translator.trans('fof-upload.forum.states.permission_required', {}, true);
 
-  // Guard against a re-render appending a second copy.
-  if (!el.querySelector('.fof-upload-download-reason')) {
-    const reason = document.createElement('div');
-    reason.className = 'Button fof-upload-download-reason';
-    reason.textContent = reasonText;
-    el.appendChild(reason);
-  }
+  const reason = document.createElement('div');
+  reason.className = 'Button fof-upload-download-reason';
+  reason.textContent = reasonText;
 
   // The visible reason is decorative for assistive tech, which gets the same
   // information from aria-disabled plus this label.
   el.setAttribute('aria-label', `${el.textContent?.trim() ?? ''} — ${reasonText}`);
+  el.appendChild(reason);
+
+  locked.set(el, () => {
+    el.classList.remove('fof-upload-download-denied');
+    el.removeAttribute('aria-disabled');
+    icons.forEach(({ icon, className }) => (icon.className = className));
+    reason.remove();
+
+    if (ariaLabel === null) el.removeAttribute('aria-label');
+    else el.setAttribute('aria-label', ariaLabel);
+  });
+}
+
+/** Take the lock off again, once the download is allowed. */
+function unmarkDenied(el: HTMLElement): void {
+  locked.get(el)?.();
+  locked.delete(el);
 }
 
 interface DownloadContext {
@@ -153,9 +172,7 @@ function bindDownloadButtons($targets: JQuery, { denied, postId }: DownloadConte
   // Mark gated downloads so they read as deliberately locked rather than
   // broken. The element still renders — the requirement is that users without
   // permission can see a download exists.
-  if (denied) {
-    $targets.each((_: number, el: HTMLElement) => markDenied(el));
-  }
+  $targets.each((_: number, el: HTMLElement) => (denied ? markDenied(el) : unmarkDenied(el)));
 
   // Namespaced, so that click handlers of other extensions survive an update.
   $targets.off('click.fofUpload').on('click.fofUpload', (e: JQuery.TriggeredEvent) => {
@@ -177,6 +194,15 @@ const BUTTON_SELECTOR = '[data-fof-upload-download-uuid]';
 
 export default function downloadButtonInteraction(): void {
   const canDownload = () => !!app.forum.attribute<boolean>('fof-upload.canDownload');
+
+  // A post is only redrawn for changes of its own, unlike a move to another tag.
+  extend(Post.prototype, 'oninit', function (this: InstanceType<typeof Post>) {
+    this.subtree.check(() => {
+      const discussion = this.attrs.post.discussion();
+
+      return discussion ? discussion.attribute('canDownloadFiles') : undefined;
+    });
+  });
 
   extend(Post.prototype, ['oncreate', 'onupdate'], function (this: InstanceType<typeof Post>) {
     // Covers both the global permission and per-tag scoping (flarum/tags).

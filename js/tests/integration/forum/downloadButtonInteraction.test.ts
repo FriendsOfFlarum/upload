@@ -13,19 +13,15 @@ class TestPost extends Post<any> {
   view() {
     return m('article', m.trust(this.attrs.html));
   }
-  onbeforeupdate(vnode: any) {
-    super.onbeforeupdate(vnode);
-
-    return true;
-  }
   user() {
     return null;
   }
   controls() {
     return [];
   }
+  /** Core redraws a post only when this, or another check of its own, changes. */
   freshness() {
-    return new Date();
+    return this.attrs.html;
   }
   createdByStarter() {
     return false;
@@ -41,6 +37,7 @@ class Message extends Component<any> {
 
 let root: HTMLElement;
 let open: any;
+let alert: any;
 let canDownload = true;
 
 const post = (canDownloadFiles?: boolean) => ({ id: () => '7', discussion: () => ({ attribute: () => canDownloadFiles }) });
@@ -59,6 +56,7 @@ beforeAll(() => {
 beforeEach(() => {
   root = document.body.appendChild(document.createElement('div'));
   open = jest.spyOn(window, 'open').mockImplementation(() => null);
+  alert = jest.spyOn(app.alerts, 'show').mockReturnValue(1 as any);
   canDownload = true;
   app.session.csrfToken = 'token';
   jest
@@ -93,7 +91,7 @@ describe('Download button in a post', () => {
 
     render(TestPost, { post: post(), html: button('abc') });
     $(root).find('[data-fof-upload-download-uuid]').on('click', other);
-    render(TestPost, { post: post(), html: button('abc') });
+    render(TestPost, { post: post(true), html: button('abc') });
     click();
 
     expect(other).toHaveBeenCalledTimes(1);
@@ -106,6 +104,28 @@ describe('Download button in a post', () => {
 
     expect(open).not.toHaveBeenCalled();
     expect(root.querySelector('.fof-upload-download-denied')).not.toBeNull();
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the permission of the discussion when nothing else changes', () => {
+    const element = () => root.querySelector('[data-fof-upload-download-uuid]') as HTMLElement;
+
+    render(TestPost, { post: post(true), html: button('abc') });
+    const original = element().outerHTML;
+
+    render(TestPost, { post: post(false), html: button('abc') });
+    expect(element().getAttribute('aria-disabled')).toBe('true');
+    expect(element().querySelector('.fa-lock')).not.toBeNull();
+
+    render(TestPost, { post: post(true), html: button('abc') });
+    expect(element().classList.contains('fof-upload-download-denied')).toBe(false);
+    expect(element().hasAttribute('aria-disabled')).toBe(false);
+    expect(element().innerHTML).toBe(new DOMParser().parseFromString(original, 'text/html').body.firstElementChild!.innerHTML);
+    click();
+    expect(open).toHaveBeenCalledTimes(1);
+
+    render(TestPost, { post: post(false), html: button('abc') });
+    expect(root.querySelectorAll('.fof-upload-download-reason')).toHaveLength(1);
   });
 });
 
@@ -141,5 +161,6 @@ describe('Download button in a private message', () => {
 
     expect(open).not.toHaveBeenCalled();
     expect(root.querySelectorAll('.fof-upload-download-reason')).toHaveLength(1);
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 });
