@@ -37,9 +37,6 @@ export default class FileManagerButton extends Component<FileManagerButtonAttrs>
     });
   }
 
-  /**
-   * Insert the files picked in the media manager into the composer.
-   */
   insertFiles(fileIds: string[]) {
     const files = fileIds
       .map((fileId) => (app.store.getById('files', fileId) || app.store.getById('shared-files', fileId)) as File | undefined)
@@ -49,9 +46,7 @@ export default class FileManagerButton extends Component<FileManagerButtonAttrs>
 
     const insert = (bbcode: string) => app.composer.editor!.insertAtCursor(bbcode + '\n', false);
 
-    // Prompting per file would mean a chain of modals, so the display name is
-    // only offered when a single file is being inserted. Multi-select keeps the
-    // file names, which the author can still edit in the composer afterwards.
+    // Prompting per file would chain modals, so only a single file gets the display-name prompt.
     if (files.length === 1) {
       insertWithDisplayName(files[0], insert);
 
