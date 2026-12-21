@@ -513,7 +513,6 @@ php flarum fof:upload:purge-private-thumbnails
 Expose a file on your own resource as a `files` relationship:
 
 ```php
-use Flarum\Api\Context;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Api\Schema;
 use Flarum\Discussion\Discussion;
@@ -527,22 +526,13 @@ use FoF\Upload\File;
     ->fields(fn () => [
         Schema\Relationship\ToOne::make('coverImage')
             ->type('files')
-            ->includable()
-            ->nullable()
-            ->writable()
-            ->set(function (Discussion $discussion, ?File $file, Context $context) {
-                if ($file) {
-                    $context->getActor()->assertCan('use', $file);
-                }
-
-                $discussion->coverImage()->associate($file);
-            }),
+            ->includable(),
     ]),
 ```
 
 - **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail.
-- **Writing:** check the `use` ability before you store the file, as above. It allows the uploader, shared files under the same permissions, and admins.
-- **Showing a file to every reader** (for example an uploader's own image on a public page): call `->withoutRelatedScope()` on the relationship and guard who may read it in your own resource. The rules above keep an uploader's private files away from everyone else.
+- **Showing a file to every reader** (for example an uploader's own image on a public page): `->withoutRelatedScope()` alone does not do it, because serializing the relationship still applies the rules above. Give the field a `->get()` callback that returns the relation unscoped and applies your own rule for who may read it. `->withoutRelatedScope()` only matters when an endpoint also eager loads the relationship (flarum/core 2.0.2+).
+- **Cleanup:** a file that only your own foreign key points at counts as unused for `fof:upload --cleanup`, which deletes it once it is older than the cutoff unless it is shared. Share the file or use it in a post to keep it.
 
 ## Testing and Security Measures
 
