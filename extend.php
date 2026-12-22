@@ -201,6 +201,9 @@ return [
     (new Extend\Policy())
         ->modelPolicy(File::class, Access\FilePolicy::class),
 
+    (new Extend\ModelVisibility(File::class))
+        ->scope(Access\ScopeFileVisibility::class),
+
     (new Extend\Conditional())
         ->whenExtensionEnabled('flarum-gdpr', fn () => [
             (new UserData())

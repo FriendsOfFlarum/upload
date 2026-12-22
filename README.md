@@ -506,6 +506,35 @@ php flarum fof:upload:purge-private-thumbnails --dry-run
 php flarum fof:upload:purge-private-thumbnails
 ```
 
+## For extension developers
+
+### Relating your models to uploaded files
+
+Expose a file on your own resource as a `files` relationship:
+
+```php
+use Flarum\Api\Resource\DiscussionResource;
+use Flarum\Api\Schema;
+use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use FoF\Upload\File;
+
+(new Extend\Model(Discussion::class))
+    ->belongsTo('coverImage', File::class, 'cover_image_id'),
+
+(new Extend\ApiResource(DiscussionResource::class))
+    ->fields(fn () => [
+        Schema\Relationship\ToOne::make('coverImage')
+            ->type('files')
+            ->withoutLinkage()
+            ->includable(),
+    ]),
+```
+
+- **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail. Without the include, the relationship is left out of the response for everyone. Keep `->withoutLinkage()` for that: by default the file's id is sent to every reader, taken from the foreign key without checking who may see the file.
+- **Showing a file to every reader** (for example an uploader's own image on a public page): give the field a `->get()` callback that returns the relation unscoped and applies your own rule for who may read it. `->withoutRelatedScope()` alone does not do it, because serializing the relationship still applies the rules above. Once an endpoint eager loads the relationship, you need both: add `->withoutRelatedScope()` (flarum/core 2.0.2+) so that your rule receives the file, and never use it without that `->get()`, otherwise every file is serialized to every reader, guests included.
+- **Cleanup:** a file that only your own foreign key points at counts as unused for `fof:upload --cleanup`, which deletes it once it is older than the cutoff unless it is shared. Share the file or use it in a post to keep it.
+
 ## Testing and Security Measures
 
 FoF Upload includes **automated tests** to ensure:

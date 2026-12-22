@@ -14,6 +14,7 @@ namespace FoF\Upload;
 
 use Carbon\Carbon;
 use Flarum\Database\AbstractModel;
+use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\Post\Post;
 use Flarum\User\User;
 use FoF\Upload\Contracts\Template;
@@ -53,6 +54,8 @@ use Illuminate\Support\Str;
  */
 class File extends AbstractModel
 {
+    use ScopeVisibilityTrait;
+
     protected $table = 'fof_upload_files';
 
     protected $appends = ['humanSize'];
