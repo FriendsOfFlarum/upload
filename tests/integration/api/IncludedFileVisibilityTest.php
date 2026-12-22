@@ -13,6 +13,7 @@
 namespace FoF\Upload\Tests\integration\api;
 
 use Carbon\Carbon;
+use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Api\Schema;
 use Flarum\Discussion\Discussion;
@@ -173,6 +174,28 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
         $body = (string) $response->getBody();
         $this->assertSame(200, $response->getStatusCode(), $body);
         $this->assertArrayNotHasKey('attachedFile', json_decode($body, true)['data']['relationships']);
+    }
+
+    #[Test]
+    public function an_eager_loaded_file_without_the_related_scope_follows_the_get_callback(): void
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->field('attachedFile', fn (Schema\Relationship\ToOne $field) => $field
+                    ->withoutRelatedScope()
+                    ->get(fn (Discussion $discussion) => $discussion->attachedFile?->hidden ? null : $discussion->attachedFile))
+                ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $endpoint->eagerLoad('attachedFile'))
+        );
+
+        foreach ([self::OWN => [(string) self::OWN], self::OWN_HIDDEN => []] as $fileId => $included) {
+            $response = $this->send(
+                $this->request('GET', "/api/discussions/$fileId")->withQueryParams(['include' => 'attachedFile'])
+            );
+
+            $body = (string) $response->getBody();
+            $this->assertSame(200, $response->getStatusCode(), $body);
+            $this->assertSame($included, array_column(json_decode($body, true)['included'] ?? [], 'id'));
+        }
     }
 
     #[Test]
