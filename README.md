@@ -526,11 +526,12 @@ use FoF\Upload\File;
     ->fields(fn () => [
         Schema\Relationship\ToOne::make('coverImage')
             ->type('files')
+            ->withoutLinkage()
             ->includable(),
     ]),
 ```
 
-- **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail.
+- **Reading:** request it with `include=coverImage`. The file is linked for actors who may see it: its uploader, and for shared files those with the *access shared files* permission (not hidden ones) or the *upload shared files* permission. Everyone else, guests included, gets `null`; the request itself does not fail. Without the include, the relationship is left out of the response for everyone. Keep `->withoutLinkage()` for that: by default the file's id is sent to every reader, taken from the foreign key without checking who may see the file.
 - **Showing a file to every reader** (for example an uploader's own image on a public page): `->withoutRelatedScope()` alone does not do it, because serializing the relationship still applies the rules above. Give the field a `->get()` callback that returns the relation unscoped and applies your own rule for who may read it. `->withoutRelatedScope()` only matters when an endpoint also eager loads the relationship (flarum/core 2.0.2+).
 - **Cleanup:** a file that only your own foreign key points at counts as unused for `fof:upload --cleanup`, which deletes it once it is older than the cutoff unless it is shared. Share the file or use it in a post to keep it.
 

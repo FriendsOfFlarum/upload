@@ -65,6 +65,7 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
                 ->fields(fn () => [
                     Schema\Relationship\ToOne::make('attachedFile')
                         ->type('files')
+                        ->withoutLinkage()
                         ->includable(),
                 ])
         );
@@ -162,6 +163,16 @@ class IncludedFileVisibilityTest extends EnhancedTestCase
             $this->assertNull($linkage);
             $this->assertSame([], $included);
         }
+    }
+
+    #[Test]
+    public function a_file_is_not_linked_unless_it_is_included(): void
+    {
+        $response = $this->send($this->request('GET', '/api/discussions/'.self::OWN));
+
+        $body = (string) $response->getBody();
+        $this->assertSame(200, $response->getStatusCode(), $body);
+        $this->assertArrayNotHasKey('attachedFile', json_decode($body, true)['data']['relationships']);
     }
 
     #[Test]
