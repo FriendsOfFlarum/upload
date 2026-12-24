@@ -104,6 +104,7 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
   fields: string[] = [];
   checkboxes: string[] = [];
   objects: string[] = [];
+  savedObjects: Record<string, string> = {};
   uploadMethodOptions: Record<string, string> = {};
   templateOptions: Record<string, { name: string; description: string }> = {};
   values: Values = {};
@@ -229,6 +230,9 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
         },
       });
     }
+
+    // Taken from the loaded values, not from the stored strings: a prefilled default is not an edit.
+    this.objects.forEach((key) => (this.savedObjects[key] = JSON.stringify(this.values[key]())));
   }
 
   content(vnode: Mithril.VnodeDOM<ExtensionPageAttrs, this>) {
@@ -1143,7 +1147,7 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
 
   fieldChanged(key: string): boolean {
     if (this.objects.includes(key)) {
-      return JSON.stringify(this.values[key]()) !== app.data.settings[this.addPrefix(key)];
+      return JSON.stringify(this.values[key]()) !== this.savedObjects[key];
     }
 
     if (this.checkboxes.includes(key)) {
@@ -1156,7 +1160,7 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
   changed(): boolean {
     const fieldsCheck = this.fields.some((key) => this.values[key]() !== app.data.settings[this.addPrefix(key)]);
     const checkboxesCheck = this.checkboxes.some((key) => this.values[key]() !== (app.data.settings[this.addPrefix(key)] === '1'));
-    const objectsCheck = this.objects.some((key) => JSON.stringify(this.values[key]()) !== app.data.settings[this.addPrefix(key)]);
+    const objectsCheck = this.objects.some((key) => JSON.stringify(this.values[key]()) !== this.savedObjects[key]);
     return fieldsCheck || checkboxesCheck || objectsCheck;
   }
 
@@ -1180,6 +1184,7 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
 
     saveSettings(settings)
       .then(() => {
+        this.objects.forEach((key) => (this.savedObjects[key] = settings[this.addPrefix(key)] as string));
         this.successAlert = app.alerts.show(Alert, { type: 'success' }, app.translator.trans('core.admin.settings.saved_message'));
         registerMimePermissions(mimePermsSnapshot);
       })
