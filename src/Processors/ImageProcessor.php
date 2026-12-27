@@ -13,6 +13,7 @@
 namespace FoF\Upload\Processors;
 
 use Flarum\Foundation\ValidationException;
+use Flarum\Image\ImageResolution;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
@@ -52,18 +53,14 @@ class ImageProcessor implements Processable
             return;
         }
 
-        if ($mimeType === 'image/gif' && ($gif = GifHeader::fromPath($upload->getRealPath()))?->isTooLargeToDecode()) {
-            // Stored as uploaded, without a thumbnail: posts then show the original, still animated.
-            $file->image_width = $gif->width;
-            $file->image_height = $gif->height;
+        if ($mimeType === 'image/gif') {
+            $contents = (string) @file_get_contents($upload->getRealPath());
 
-            $this->logger->info('[FoF Upload] Animated GIF stored without processing: it is too large to decode safely.', [
-                'width'  => $gif->width,
-                'height' => $gif->height,
-                'frames' => $gif->frames,
-            ]);
+            if (!$this->canDecodeGif($contents)) {
+                $this->keepGifAsUploaded($file, $contents);
 
-            return;
+                return;
+            }
         }
 
         try {
@@ -111,6 +108,121 @@ class ImageProcessor implements Processable
     }
 
     /**
+     * Whether a GIF is small enough to decode. Every frame of an animation
+     * becomes a full bitmap, so a file of 1 MB can need gigabytes. The PHP worker
+     * is then killed, which nothing can catch.
+     */
+    public function canDecodeGif(string $contents): bool
+    {
+        $resolution = ImageResolution::of($contents);
+
+        if ($resolution === null) {
+            return false;
+        }
+
+        [$width, $height] = $this->gifSize($contents);
+
+        // Not $resolution->frames: decoders can disagree on how many there are, and
+        // it's the count of the reading with the most pixels, not the most frames.
+        $isStill = $resolution->pixels === $width * $height;
+
+        return $isStill || $resolution->pixels <= $this->getMaxAnimationPixels();
+    }
+
+    /**
+     * The size in the header of a GIF, zeros when it has none.
+     *
+     * @return array{int, int}
+     */
+    public function gifSize(string $contents): array
+    {
+        $size = @getimagesizefromstring($contents);
+
+        return $size ? [$size[0], $size[1]] : [0, 0];
+    }
+
+    /**
+     * Over all frames. The same as core's limit for its own images: decoding
+     * holds two copies at once, about 200 MB with GD and 400 MB with Imagick.
+     */
+    protected function getMaxAnimationPixels(): int
+    {
+        return 24_000_000;
+    }
+
+    /**
+     * Without a thumbnail, posts show the original, still animated.
+     */
+    protected function keepGifAsUploaded(File $file, string $contents): void
+    {
+        [$width, $height] = $this->gifSize($contents);
+
+        if ($width === 0 || $height === 0 || !$this->isCompleteGif($contents)) {
+            throw new ValidationException(['upload' => 'Corrupted image']);
+        }
+
+        $file->image_width = $width;
+        $file->image_height = $height;
+
+        $this->logger->info('[FoF Upload] Animated GIF stored as uploaded: it is too large to decode safely.', [
+            'width'  => $width,
+            'height' => $height,
+        ]);
+    }
+
+    /**
+     * Whether a GIF is made of whole blocks up to its trailer, with data in every
+     * frame. intervention/gif's decoder keeps an object for every block, which
+     * takes up to 50 times the size of the file.
+     */
+    protected function isCompleteGif(string $gif): bool
+    {
+        $position = 13 + $this->gifColorTableLength($gif, 10);
+        $hasFrames = false;
+
+        while (true) {
+            switch ($gif[$position] ?? null) {
+                case '!':
+                    $position = $this->afterGifSubBlocks($gif, $position + 2);
+                    break;
+
+                case ',':
+                    $data = $position + 11 + $this->gifColorTableLength($gif, $position + 9);
+                    $position = $this->afterGifSubBlocks($gif, $data);
+
+                    if ($position === $data + 1) {
+                        return false;
+                    }
+
+                    $hasFrames = true;
+                    break;
+
+                case ';':
+                    return $hasFrames;
+
+                default:
+                    return false;
+            }
+        }
+    }
+
+    protected function gifColorTableLength(string $gif, int $flagsPosition): int
+    {
+        $flags = ord($gif[$flagsPosition] ?? "\0");
+
+        return $flags & 0x80 ? 3 * (2 << ($flags & 0x07)) : 0;
+    }
+
+    protected function afterGifSubBlocks(string $gif, int $position): int
+    {
+        while (($size = ord($gif[$position] ?? "\0")) > 0) {
+            $position += $size + 1;
+        }
+
+        return $position + 1;
+    }
+
+    /**
      * Prepare a thumbnail for a stored image that is about to be written to an
      * adapter again, such as a shared image made public. Unreadable contents
      * leave the file without one, as a thumbnail is optional.
@@ -121,7 +233,7 @@ class ImageProcessor implements Processable
             return;
         }
 
-        if ($file->type === 'image/gif' && GifHeader::fromString($contents)?->isTooLargeToDecode()) {
+        if ($file->type === 'image/gif' && !$this->canDecodeGif($contents)) {
             return;
         }
 
