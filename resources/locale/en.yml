@@ -33,6 +33,8 @@ fof-upload:
         Decide which files members may upload, where each kind is stored, and how it appears in a post.
       mime_order: |
         Rules are matched from the top down and the first match wins, so put more specific rules above general ones.
+      pixel_limit: |
+        Images with more pixels than this are refused, even when they would be resized: an image has to be decoded first, which takes about 8 MB of memory per megapixel however small the file is. Lower it if large photos make uploads run out of memory.
       resize: |
         Choose whether you want to resize your images before they get uploaded. You can choose a maximum width and height, in pixels. The resizing process keeps the aspect ratio of the images.
       client_extension: |
@@ -160,6 +162,9 @@ fof-upload:
         video: Video
         title: General preferences
         php_ini_values: "Your <code>php.ini</code> values are <code>post_max_size={post}</code> and <code>upload_max_filesize={upload}</code>. Ensure the value set here is below these thresholds, or adjust them accordingly. If using <code>Nginx</code>, also ensure that <code>client_max_body_size</code> is of sufficient size for your chosen max limit."
+      pixel_limit:
+        title: Image resolution limit
+        max: Maximum megapixels per image
       resize:
         max_width: Maximum image width/height
         title: Image resize
@@ -299,6 +304,7 @@ fof-upload:
       cannot_write_to_disk: Cannot write to disk.
       upload_blocked_by_php_extension: A php extension blocked the upload.
       no_files_made_it_to_upload: Please upload files no larger than {max} kb.
+      too_many_pixels: "This image has too many pixels ({width} × {height}). Images can have up to {max} megapixels."
       storage_failed: The file could not be saved to storage. Please try again, and contact an administrator if it keeps happening.
   lib:
     upload-shared-file-modal:

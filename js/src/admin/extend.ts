@@ -100,6 +100,12 @@ export default [
           help: t('fof-upload.admin.help_texts.composer_buttons'),
         },
         {
+          id: 'pixel-limit',
+          tree: [t('fof-upload.admin.labels.pixel_limit.title')],
+          label: t('fof-upload.admin.labels.pixel_limit.max'),
+          help: t('fof-upload.admin.help_texts.pixel_limit'),
+        },
+        {
           id: 'resize',
           tree: [t('fof-upload.admin.labels.resize.title')],
           label: t('fof-upload.admin.labels.resize.toggle'),

@@ -26,11 +26,15 @@ use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
 
 class ImageProcessor implements Processable
 {
     public const PROCESSED_TYPES = ['image/jpeg', 'image/png', 'image/gif'];
+
+    /** Not a round million: a "64 MP" camera takes photos of 9248 x 6936, 64.1 million pixels. */
+    protected const PIXELS_PER_MEGAPIXEL = 1024 * 1024;
 
     protected \Illuminate\Contracts\Filesystem\Filesystem $assetsDir;
 
@@ -41,7 +45,8 @@ class ImageProcessor implements Processable
         protected SettingsRepositoryInterface $settings,
         protected ImageManager $imageManager,
         Factory $factory,
-        protected LoggerInterface $logger
+        protected LoggerInterface $logger,
+        protected TranslatorInterface $translator
     ) {
         $this->assetsDir = $factory->disk('flarum-assets');
     }
@@ -51,6 +56,8 @@ class ImageProcessor implements Processable
         if (!in_array($mimeType, self::PROCESSED_TYPES, true)) {
             return;
         }
+
+        $this->assertAllowedSize(@getimagesize($upload->getRealPath()));
 
         if ($mimeType === 'image/gif') {
             $contents = (string) @file_get_contents($upload->getRealPath());
@@ -118,6 +125,60 @@ class ImageProcessor implements Processable
     }
 
     /**
+     * @param array<int|string, mixed>|false $size From getimagesize().
+     */
+    protected function assertAllowedSize(array|false $size): void
+    {
+        [$width, $height] = $size ? [(int) $size[0], (int) $size[1]] : [0, 0];
+
+        if ($width === 0 || $height === 0) {
+            throw new ValidationException(['upload' => 'Corrupted image']);
+        }
+
+        if ($this->hasTooManyPixels($width, $height)) {
+            throw new ValidationException([
+                'upload' => $this->translator->trans('fof-upload.api.upload_errors.too_many_pixels', [
+                    'width'  => $width,
+                    'height' => $height,
+                    'max'    => $this->getMaxMegapixels(),
+                ]),
+            ]);
+        }
+    }
+
+    /**
+     * Whether an image is small enough to decode. A decoded image takes memory for
+     * every pixel, however small the file is, and running out of it can't be caught.
+     */
+    public function canDecode(string $contents, string $mimeType): bool
+    {
+        [$width, $height] = $this->imageSize($contents);
+
+        if ($width === 0 || $height === 0 || $this->hasTooManyPixels($width, $height)) {
+            return false;
+        }
+
+        return $mimeType !== 'image/gif' || $this->canDecodeGif($contents);
+    }
+
+    protected function hasTooManyPixels(int $width, int $height): bool
+    {
+        return $width * $height > $this->getMaxPixels();
+    }
+
+    protected function getMaxPixels(): float
+    {
+        return $this->getMaxMegapixels() * self::PIXELS_PER_MEGAPIXEL;
+    }
+
+    protected function getMaxMegapixels(): float
+    {
+        $max = (float) $this->settings->get('fof-upload.maxImageMegapixels');
+
+        return $max > 0 ? $max : Util::DEFAULT_MAX_IMAGE_MEGAPIXELS;
+    }
+
+    /**
      * Whether a GIF is small enough to decode. Every frame of an animation
      * becomes a full bitmap, so a file of 1 MB can need gigabytes. The PHP worker
      * is then killed, which nothing can catch.
@@ -130,7 +191,7 @@ class ImageProcessor implements Processable
             return false;
         }
 
-        [$width, $height] = $this->gifSize($contents);
+        [$width, $height] = $this->imageSize($contents);
 
         // Not $resolution->frames: decoders can disagree on how many there are, and
         // it's the count of the reading with the most pixels, not the most frames.
@@ -140,11 +201,11 @@ class ImageProcessor implements Processable
     }
 
     /**
-     * The size in the header of a GIF, zeros when it has none.
+     * The size in the header of an image, zeros when it has none.
      *
      * @return array{int, int}
      */
-    public function gifSize(string $contents): array
+    public function imageSize(string $contents): array
     {
         $size = @getimagesizefromstring($contents);
 
@@ -152,12 +213,12 @@ class ImageProcessor implements Processable
     }
 
     /**
-     * Over all frames. The same as core's limit for its own images: decoding
-     * holds two copies at once, about 200 MB with GD and 400 MB with Imagick.
+     * Over all frames. At most core's limit for its own images: decoding holds
+     * two copies at once, about 200 MB with GD and 400 MB with Imagick.
      */
-    protected function getMaxAnimationPixels(): int
+    protected function getMaxAnimationPixels(): int|float
     {
-        return 24_000_000;
+        return min(24_000_000, $this->getMaxPixels());
     }
 
     /**
@@ -165,7 +226,7 @@ class ImageProcessor implements Processable
      */
     protected function keepGifAsUploaded(File $file, string $contents, string $reason, ?Throwable $exception = null): void
     {
-        [$width, $height] = $this->gifSize($contents);
+        [$width, $height] = $this->imageSize($contents);
 
         if ($width === 0 || $height === 0 || !$this->isCompleteGif($contents)) {
             throw new ValidationException(['upload' => 'Corrupted image']);
@@ -244,7 +305,7 @@ class ImageProcessor implements Processable
             return;
         }
 
-        if ($file->type === 'image/gif' && !$this->canDecodeGif($contents)) {
+        if (!$this->canDecode($contents, $file->type)) {
             return;
         }
 

@@ -74,14 +74,18 @@ class BackfillImageDimensionsCommand extends Command
 
                     $imageData = $response->getBody()->getContents();
 
-                    if ($file->type === 'image/gif') {
-                        // Decoding every frame of an animation can exhaust the memory.
-                        [$width, $height] = $processor->gifSize($imageData);
+                    [$width, $height] = $processor->imageSize($imageData);
 
-                        if ($width === 0 || $height === 0) {
-                            throw new DecoderException('the GIF has no size');
+                    if ($width === 0 || $height === 0) {
+                        throw new DecoderException('the image has no size');
+                    }
+
+                    // The header of a JPEG or PNG doesn't tell its size once turned upright.
+                    if ($file->type !== 'image/gif') {
+                        if (!$processor->canDecode($imageData, $file->type)) {
+                            throw new DecoderException('it is too large to decode');
                         }
-                    } else {
+
                         $image = $imageManager->read($imageData, BinaryImageDecoder::class);
                         $width = $image->width();
                         $height = $image->height();

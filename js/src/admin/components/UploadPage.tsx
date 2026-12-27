@@ -77,6 +77,7 @@ const TAB_FIELDS: Record<string, string[]> = {
     'qiniuBucket',
   ],
   images: [
+    'maxImageMegapixels',
     'mustResize',
     'resizeMaxWidth',
     'generateThumbnails',
@@ -135,6 +136,7 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
     this.uploadLocalCdnSetByEnv = !!app.data.uploadLocalCdnSetByEnv;
 
     this.fields = [
+      'maxImageMegapixels',
       'resizeMaxWidth',
       'thumbnailMaxWidth',
       'thumbnailQuality',
@@ -789,6 +791,24 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
   imagesTab() {
     return (
       <div className="UploadPage-tabContent">
+        <fieldset className="Form-group">
+          <legend>{app.translator.trans('fof-upload.admin.labels.pixel_limit.title')}</legend>
+          <p className="helpText">{app.translator.trans('fof-upload.admin.help_texts.pixel_limit')}</p>
+          <div className="Form-group">
+            <label htmlFor="UploadPage-maxImageMegapixels">{app.translator.trans('fof-upload.admin.labels.pixel_limit.max')}</label>
+            <input
+              id="UploadPage-maxImageMegapixels"
+              className="FormControl"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="64"
+              value={this.values.maxImageMegapixels()}
+              oninput={withAttr('value', this.values.maxImageMegapixels)}
+            />
+          </div>
+        </fieldset>
+
         <fieldset className="Form-group">
           <legend>{app.translator.trans('fof-upload.admin.labels.resize.title')}</legend>
           <p className="helpText">{app.translator.trans('fof-upload.admin.help_texts.resize')}</p>

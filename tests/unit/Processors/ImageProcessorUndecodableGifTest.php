@@ -28,6 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * intervention/gif, which only the GD driver uses, fails on GIFs that every
@@ -71,7 +72,7 @@ class ImageProcessorUndecodableGifTest extends TestCase
         $factory->method('disk')->willReturn($this->createStub(Filesystem::class));
 
         $file = new File();
-        (new ImageProcessor($settings, $manager ?? ImageManager::gd(), $factory, new NullLogger()))
+        (new ImageProcessor($settings, $manager ?? ImageManager::gd(), $factory, new NullLogger(), $this->createStub(TranslatorInterface::class)))
             ->process($file, new UploadedFile($this->path, 'a', $mimeType, null, true), $mimeType);
 
         return $file;
