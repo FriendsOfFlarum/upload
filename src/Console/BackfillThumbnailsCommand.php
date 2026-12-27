@@ -23,6 +23,7 @@ use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\Geometry\Rectangle;
 use Intervention\Image\ImageManager;
+use RuntimeException;
 
 class BackfillThumbnailsCommand extends Command
 {
@@ -125,7 +126,15 @@ class BackfillThumbnailsCommand extends Command
                         continue;
                     }
 
-                    $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
+                    try {
+                        $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
+                    } catch (\Throwable $e) {
+                        // intervention/gif fails with PHP errors on GIFs that browsers play.
+                        throw $file->type === 'image/gif'
+                            ? new RuntimeException('could not decode the GIF, so posts show the original', previous: $e)
+                            : $e;
+                    }
+
                     $thumb->scaleDown(width: $maxWidth);
 
                     // Record the thumbnail's dimensions regardless of whether we (re)generate

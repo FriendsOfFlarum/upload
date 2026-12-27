@@ -12,6 +12,7 @@
 
 namespace FoF\Upload\Tests\unit\Processors;
 
+use Exception;
 use Flarum\Foundation\ValidationException;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Upload\File;
@@ -20,6 +21,7 @@ use FoF\Upload\Tests\BuildsGifs;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\DriverInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -52,16 +54,24 @@ class ImageProcessorUndecodableGifTest extends TestCase
         parent::tearDown();
     }
 
-    private function process(string $contents, string $mimeType = 'image/gif'): File
+    private function process(string $contents, string $mimeType = 'image/gif', ?ImageManager $manager = null): File
     {
         file_put_contents($this->path, $contents);
 
+        $values = [
+            'fof-upload.mustResize'         => true,
+            'fof-upload.resizeMaxWidth'     => 5,
+            'fof-upload.generateThumbnails' => true,
+            'fof-upload.thumbnailMaxWidth'  => 5,
+            'fof-upload.thumbnailQuality'   => 80,
+        ];
         $settings = $this->createStub(SettingsRepositoryInterface::class);
+        $settings->method('get')->willReturnCallback(fn (string $key, $default = null) => $values[$key] ?? $default);
         $factory = $this->createStub(Factory::class);
         $factory->method('disk')->willReturn($this->createStub(Filesystem::class));
 
         $file = new File();
-        (new ImageProcessor($settings, ImageManager::gd(), $factory, new NullLogger()))
+        (new ImageProcessor($settings, $manager ?? ImageManager::gd(), $factory, new NullLogger()))
             ->process($file, new UploadedFile($this->path, 'a', $mimeType, null, true), $mimeType);
 
         return $file;
@@ -94,6 +104,33 @@ class ImageProcessorUndecodableGifTest extends TestCase
         $this->assertSame(20, $file->image_width);
         $this->assertSame(10, $file->image_height);
         $this->assertNull($file->thumbnailContent);
+    }
+
+    #[Test]
+    public function complete_gif_with_damaged_pixel_data_is_stored_as_uploaded(): void
+    {
+        // 13 bits is more than the pixel data of a GIF can start with.
+        $gif = str_replace("\x02\x02\x44\x01\0", "\x0d\x02\x44\x01\0", $this->gif(20, 10, 3), $damaged);
+        $this->assertSame(3, $damaged);
+
+        // intervention/gif lets GD's warnings through.
+        $file = @$this->process($gif);
+
+        $this->assertSame($gif, file_get_contents($this->path));
+        $this->assertNull($file->thumbnailContent);
+    }
+
+    #[Test]
+    public function gif_is_stored_when_the_driver_throws_its_own_exception(): void
+    {
+        // Such as an ImagickException, which is not a RuntimeException.
+        $driver = $this->createStub(DriverInterface::class);
+        $driver->method('handleInput')->willThrowException(new Exception('cache resources exhausted'));
+        $gif = $this->gif(20, 10, 3);
+
+        $this->process($gif, manager: new ImageManager($driver));
+
+        $this->assertSame($gif, file_get_contents($this->path));
     }
 
     #[Test]

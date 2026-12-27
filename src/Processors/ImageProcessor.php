@@ -15,7 +15,6 @@ namespace FoF\Upload\Processors;
 use Flarum\Foundation\ValidationException;
 use Flarum\Image\ImageResolution;
 use Flarum\Settings\SettingsRepositoryInterface;
-use Error;
 use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
@@ -65,7 +64,7 @@ class ImageProcessor implements Processable
 
         try {
             $image = $this->imageManager->read($upload->getRealPath());
-        } catch (RuntimeException|Error $e) {
+        } catch (Throwable $e) {
             if (isset($contents)) {
                 // intervention/gif, which the GD driver uses, fails on GIFs that every
                 // browser plays, often with a PHP error: ones with a reserved disposal
@@ -75,11 +74,11 @@ class ImageProcessor implements Processable
                 return;
             }
 
-            if ($e instanceof Error) {
-                throw $e;
+            if ($e instanceof RuntimeException) {
+                throw new ValidationException(['upload' => 'Corrupted image']);
             }
 
-            throw new ValidationException(['upload' => 'Corrupted image']);
+            throw $e;
         }
 
         if ($this->settings->get('fof-upload.mustResize')) {

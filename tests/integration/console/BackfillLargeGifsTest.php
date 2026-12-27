@@ -87,6 +87,7 @@ class BackfillLargeGifsTest extends ConsoleTestCase
         file_put_contents($this->directory().'/large-with-thumbnail.gif', $this->gif(1880, 912, 142));
         file_put_contents($this->directory().'/broken.gif', $this->gif(0, 0, 142));
         file_put_contents($this->directory().'/small.gif', $this->gif(100, 60, 3));
+        file_put_contents($this->directory().'/undecodable.gif', $this->gif(100, 60, 3, control: false));
 
         return $this->runCommand(['command' => "fof:upload:backfill-$what"]);
     }
@@ -139,5 +140,17 @@ class BackfillLargeGifsTest extends ConsoleTestCase
 
         $this->assertNotNull(File::find(4)->thumbnail_url);
         $this->assertStringContainsString('Thumbnails generated: 1, Dimensions backfilled: 1, Skipped: 2', $output);
+    }
+
+    #[Test]
+    public function a_gif_the_decoder_fails_on_is_skipped_without_a_php_error(): void
+    {
+        $this->prepareDatabase(['fof_upload_files' => [$this->row(4, 'undecodable')]]);
+
+        $output = $this->backfill('thumbnails');
+
+        $this->assertNull(File::find(4)->thumbnail_url);
+        $this->assertMatchesRegularExpression('/Skipped undecodable\.gif .*could not decode the GIF, so posts show the original/', $output);
+        $this->assertStringNotContainsString('getDisposalMethod', $output);
     }
 }
