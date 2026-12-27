@@ -12,6 +12,7 @@
 
 namespace FoF\Upload\Tests\integration\api;
 
+use Flarum\Foundation\Paths;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\User\User;
 use FoF\Upload\File;
@@ -121,13 +122,11 @@ class FileUploadTest extends EnhancedTestCase
     }
 
     /**
-     * The decoder rejects some images browsers display fine. This GIF's frame
-     * uses a disposal method GIF89a reserves (5), which intervention/gif refuses
-     * with a ValueError rather than an exception: the upload must report it like
-     * any other image that can't be read, not fail with a server error. (#528).
+     * The GD decoder fails on some GIFs browsers display fine. This one uses a
+     * disposal method GIF89a reserves (5), see #528.
      */
     #[Test]
-    public function an_image_that_cannot_be_decoded_is_rejected_as_corrupted()
+    public function a_gif_the_decoder_fails_on_is_stored_as_uploaded()
     {
         $this->giveNormalUserUploadPermission();
 
@@ -139,6 +138,34 @@ class FileUploadTest extends EnhancedTestCase
                 ],
             ])
         );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        $file = File::query()->sole();
+        $stored = $this->app()->getContainer()->make(Paths::class)->public.'/assets/files/'.$file->path;
+
+        $this->assertFileEquals($this->fixtures('ReservedDisposalMethod.gif'), $stored);
+        $this->assertNull($file->thumbnail_url);
+
+        @unlink($stored);
+    }
+
+    #[Test]
+    public function an_image_that_cannot_be_decoded_is_rejected_as_corrupted()
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('fof-upload-').'.gif';
+        file_put_contents($path, substr(file_get_contents($this->fixtures('ReservedDisposalMethod.gif')), 0, -1));
+
+        $response = $this->send(
+            $this->request('POST', '/api/fof/upload', [
+                'authenticatedAs' => 1,
+                'multipart'       => [
+                    $this->uploadFile($path),
+                ],
+            ])
+        );
+
+        @unlink($path);
 
         $this->assertEquals(422, $response->getStatusCode());
 

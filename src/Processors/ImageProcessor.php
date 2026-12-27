@@ -15,6 +15,7 @@ namespace FoF\Upload\Processors;
 use Flarum\Foundation\ValidationException;
 use Flarum\Image\ImageResolution;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Error;
 use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
@@ -27,7 +28,6 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
-use ValueError;
 
 class ImageProcessor implements Processable
 {
@@ -57,7 +57,7 @@ class ImageProcessor implements Processable
             $contents = (string) @file_get_contents($upload->getRealPath());
 
             if (!$this->canDecodeGif($contents)) {
-                $this->keepGifAsUploaded($file, $contents);
+                $this->keepGifAsUploaded($file, $contents, 'It is too large to decode safely.');
 
                 return;
             }
@@ -65,9 +65,20 @@ class ImageProcessor implements Processable
 
         try {
             $image = $this->imageManager->read($upload->getRealPath());
-        } catch (RuntimeException|ValueError $e) {
-            // A ValueError is how intervention/gif rejects values it doesn't
-            // know, such as a frame disposal method GIF89a reserves (#528).
+        } catch (RuntimeException|Error $e) {
+            if (isset($contents)) {
+                // intervention/gif, which the GD driver uses, fails on GIFs that every
+                // browser plays, often with a PHP error: ones with a reserved disposal
+                // method (#528) or without graphic control blocks, for example.
+                $this->keepGifAsUploaded($file, $contents, 'It could not be decoded.', $e);
+
+                return;
+            }
+
+            if ($e instanceof Error) {
+                throw $e;
+            }
+
             throw new ValidationException(['upload' => 'Corrupted image']);
         }
 
@@ -153,7 +164,7 @@ class ImageProcessor implements Processable
     /**
      * Without a thumbnail, posts show the original, still animated.
      */
-    protected function keepGifAsUploaded(File $file, string $contents): void
+    protected function keepGifAsUploaded(File $file, string $contents, string $reason, ?Throwable $exception = null): void
     {
         [$width, $height] = $this->gifSize($contents);
 
@@ -164,9 +175,10 @@ class ImageProcessor implements Processable
         $file->image_width = $width;
         $file->image_height = $height;
 
-        $this->logger->info('[FoF Upload] Animated GIF stored as uploaded: it is too large to decode safely.', [
-            'width'  => $width,
-            'height' => $height,
+        $this->logger->info("[FoF Upload] GIF stored as uploaded, without resizing or a thumbnail. $reason", [
+            'width'     => $width,
+            'height'    => $height,
+            'exception' => $exception,
         ]);
     }
 
