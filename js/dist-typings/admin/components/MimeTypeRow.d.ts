@@ -1,4 +1,5 @@
 import Component, { ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 export interface MimeTypeRowAttrs extends ComponentAttrs {
     pattern: string;
@@ -10,6 +11,8 @@ export interface MimeTypeRowAttrs extends ComponentAttrs {
     /** Position in the list, used for the first-match-wins ordering controls. */
     index: number;
     total: number;
+    /** Why the row can't be saved, if it can't. */
+    error?: Mithril.Children;
     onPatternChange: (next: string) => void;
     onAdapterChange: (next: string) => void;
     onTemplateChange: (next: string) => void;
@@ -34,7 +37,13 @@ export default class MimeTypeRow extends Component<MimeTypeRowAttrs> {
     /** Open state of the "add subtype" control. */
     addingSubtype: boolean;
     newSubtype: string;
-    view(vnode: Mithril.Vnode<MimeTypeRowAttrs, this>): JSX.Element;
+    view(): Mithril.Children;
+    /** The row's cells, under the keys and priorities of `FileTypesSetting.columnItems()`. */
+    cellItems(): ItemList<Mithril.Children>;
+    actionItems(): ItemList<Mithril.Children>;
+    protected actionButton(key: string, icon: string, onclick: () => void, disabled?: boolean): Mithril.Children;
+    /** On a phone the columns are stacked, without the table's headings. */
+    columnLabel(column: string): string;
     /**
      * Raw regex input, for advanced patterns and for anyone who prefers it.
      *
