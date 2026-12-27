@@ -197,6 +197,7 @@ FOF_UPLOAD_AWS_S3_ACL=public-read                    # Object ACL, only for buck
 FOF_UPLOAD_AWS_S3_ENDPOINT=https://s3.example.com    # For S3-compatible services (MinIO, Wasabi, etc.)
 FOF_UPLOAD_AWS_S3_PATH_STYLE_ENDPOINT=true           # Required for MinIO and some S3-compatible services
 FOF_UPLOAD_AWS_S3_CUSTOM_URL=https://cdn.example.com # Custom domain for your bucket
+FOF_UPLOAD_AWS_S3_PREFIX=forum/uploads               # Store uploads under this path in the bucket
 FOF_UPLOAD_CDN_URL=https://cdn.example.com           # CDN URL for serving files
 ```
 
@@ -221,6 +222,10 @@ When `FOF_UPLOAD_AWS_S3_USE_IAM=true`, credentials are not required and the AWS 
 - IAM mode: Only `BUCKET`, `REGION`, and `USE_IAM=true` are required
 - If any required variable is missing, the extension falls back to database settings
 - Environment variables always override database settings when fully configured
+
+**Bucket prefix:** Set the optional path prefix in the admin panel or use `FOF_UPLOAD_AWS_S3_PREFIX` with the S3 environment variables. Leave it empty to keep storing files at the bucket root. For example, with `forum/uploads` and a custom URL of `https://cdn.example.com`, the file `2026-02-22/photo.jpg` is served at `https://cdn.example.com/forum/uploads/2026-02-22/photo.jpg`. Keep the prefix out of the custom URL and CDN URL.
+
+The same prefix applies to originals and thumbnails, including reads and deletions. Changing it does not move existing objects. Move them to the new location and check existing links before switching.
 
 **Object ACLs:** leave `FOF_UPLOAD_AWS_S3_ACL` (or the ACL setting in the admin panel) empty to send no ACL with uploads. Amazon S3 buckets have had ACLs disabled by default since April 2023, and reject uploads that send one such as `public-read` or `private`; use a bucket policy or a CDN to make files readable instead. Without an ACL, the provider's or bucket's own default applies. If that default is public and uploaded files must not be, set the ACL to `private`.
 

@@ -299,4 +299,51 @@ class ManagerTest extends TestCase
         $this->assertSame($expected !== null, $requests[$command]->hasHeader('x-amz-acl'));
         $this->assertSame((string) $expected, $requests[$command]->getHeaderLine('x-amz-acl'));
     }
+
+    #[Test]
+    public function s3_prefix_is_applied_once_to_objects_and_public_urls(): void
+    {
+        $this->events->shouldReceive('dispatch')->once();
+        $this->events->shouldReceive('until')->once()->andReturn(null);
+        $this->config->shouldReceive('getS3Config')->andReturn([
+            'region'                  => 'auto',
+            'endpoint'                => 'https://storage.example.com',
+            'use_path_style_endpoint' => true,
+            'credentials'             => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'bucket'                  => 'test-bucket',
+            'prefix'                  => 'forum/uploads',
+            'acl'                     => null,
+        ]);
+        $this->config->shouldReceive('getS3Acl')->andReturn(null);
+        $this->config->shouldReceive('getS3CustomUrl')->andReturn('https://cdn.example.com/');
+
+        $adapter = $this->manager->instantiate('aws-s3');
+        $league = (new \ReflectionProperty($adapter, 'adapter'))->getValue($adapter);
+        $client = (new \ReflectionProperty($league, 'client'))->getValue($league);
+
+        $keys = [];
+        $client->getHandlerList()->setHandler(function (CommandInterface $command, RequestInterface $request) use (&$keys) {
+            $keys[$command->getName()][] = $command['Key'];
+            $this->assertFalse($request->hasHeader('x-amz-acl'));
+
+            return Create::promiseFor(new Result(['Body' => \GuzzleHttp\Psr7\Utils::streamFor('image')]));
+        });
+
+        $file = new File();
+        $file->base_name = 'photo.jpg';
+        $file->thumbnailContent = 'thumbnail';
+        $this->assertSame($file, $adapter->upload($file, null, 'image'));
+        $this->assertMatchesRegularExpression('~^\d{4}-\d{2}-\d{2}/[^/]+-photo\.jpg$~', $file->path);
+        $this->assertSame(substr($file->path, 0, -4).'-thumb.webp', $file->thumbnail_path);
+        $original = 'forum/uploads/'.$file->path;
+        $thumbnail = 'forum/uploads/'.$file->thumbnail_path;
+        $this->assertSame([$original, $thumbnail], $keys['PutObject']);
+        $this->assertSame('https://cdn.example.com/'.$original, $file->url);
+        $this->assertSame('https://cdn.example.com/'.$thumbnail, $file->thumbnail_url);
+
+        $this->assertSame('image', $adapter->read($file));
+        $this->assertSame([$original], $keys['GetObject']);
+        $this->assertSame($file, $adapter->delete($file));
+        $this->assertSame([$original], $keys['DeleteObject']);
+    }
 }

@@ -164,7 +164,11 @@ class Manager
             );
         }
 
-        $leagueAdapter = new AwsS3V3Adapter($client, $config['bucket']);
+        $leagueAdapter = new AwsS3V3Adapter(
+            $client,
+            $config['bucket'],
+            $config['prefix'] ?? ''
+        );
 
         return new Adapters\AwsS3(
             $leagueAdapter,
@@ -172,7 +176,8 @@ class Manager
             $this->url,
             $this->config,
             $config['bucket'],
-            $config['region'] ?? null
+            $config['region'] ?? null,
+            $config['prefix'] ?? ''
         );
     }
 
