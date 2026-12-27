@@ -118,6 +118,8 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 **No configuration is required** — this happens automatically for all new JPEG, PNG, and GIF uploads. Images uploaded before this feature was added will not have stored dimensions; they continue to render without `width`/`height` attributes and are unaffected.
 
 > **GIF support:** Animated GIF uploads now also benefit from the **Resize images** setting. Watermarks are intentionally not applied to GIFs to avoid palette quality degradation.
+>
+> **Large animations** are stored exactly as uploaded: they are not resized, keep their metadata and get no thumbnail, so posts show the original. Decoding them can use more memory than the server has. An animation is large when its frames add up to more than 24 million pixels, such as 51 frames of 800 × 600. Every frame counts as at least 200 × 200, so one with more than 600 frames is always large. Decoding one just under the limit takes about 200 MB with GD, or 400 MB with Imagick.
 
 ### Image Thumbnails
 
@@ -423,7 +425,7 @@ php flarum fof:upload --map --cleanup --force
 
 The `php flarum fof:upload:backfill-dimensions` command retroactively stores `image_width` and `image_height` for existing JPEG, PNG, and GIF uploads that were created before the dimension-storage feature was introduced.
 
-The command downloads each image (using whatever storage backend the file was uploaded to — local, S3, CDN, etc.), reads its dimensions with Intervention Image, and saves them to the database. Images that already have dimensions stored are skipped automatically.
+The command downloads each image (using whatever storage backend the file was uploaded to — local, S3, CDN, etc.), reads its dimensions, and saves them to the database. Images that already have dimensions stored are skipped automatically.
 
 #### Options
 
@@ -460,7 +462,7 @@ The `php flarum fof:upload:backfill-thumbnails` command generates thumbnails for
 
 The command downloads each image via the same storage backend used to upload it, scales it to the configured thumbnail width, encodes it as WebP (or the original format if WebP is disabled), and writes the thumbnail file alongside the original. Uploads already having a `thumbnail_url` are skipped automatically.
 
-> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends.
+> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends. [Large animations](#image-dimensions--layout-shift-prevention) are skipped too, but are downloaded again on every run to check their size.
 
 #### Options
 

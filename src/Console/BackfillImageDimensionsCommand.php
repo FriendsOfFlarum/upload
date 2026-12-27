@@ -14,6 +14,7 @@ namespace FoF\Upload\Console;
 
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
+use FoF\Upload\Processors\ImageProcessor;
 use Illuminate\Console\Command;
 use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
@@ -28,7 +29,7 @@ class BackfillImageDimensionsCommand extends Command
 
     protected $description = 'Backfill missing image dimensions (width/height) for existing JPEG, PNG, and GIF uploads';
 
-    public function handle(DefaultDownloader $downloader, ImageManager $imageManager): void
+    public function handle(DefaultDownloader $downloader, ImageManager $imageManager, ImageProcessor $processor): void
     {
         $supportedMimes = ['image/jpeg', 'image/png', 'image/gif'];
         $chunkSize = max(1, (int) $this->option('chunk'));
@@ -60,7 +61,7 @@ class BackfillImageDimensionsCommand extends Command
         $updated = 0;
         $skipped = 0;
 
-        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $bar, &$updated, &$skipped) {
+        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $processor, $bar, &$updated, &$skipped) {
             foreach ($files as $file) {
                 try {
                     $response = $downloader->download($file);
@@ -72,10 +73,22 @@ class BackfillImageDimensionsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
-                    $image = $imageManager->read($imageData, BinaryImageDecoder::class);
 
-                    $file->image_width = $image->width();
-                    $file->image_height = $image->height();
+                    if ($file->type === 'image/gif') {
+                        // Decoding every frame of an animation can exhaust the memory.
+                        [$width, $height] = $processor->gifSize($imageData);
+
+                        if ($width === 0 || $height === 0) {
+                            throw new DecoderException('the GIF has no size');
+                        }
+                    } else {
+                        $image = $imageManager->read($imageData, BinaryImageDecoder::class);
+                        $width = $image->width();
+                        $height = $image->height();
+                    }
+
+                    $file->image_width = $width;
+                    $file->image_height = $height;
                     $file->save();
 
                     $updated++;

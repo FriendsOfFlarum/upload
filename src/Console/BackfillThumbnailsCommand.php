@@ -17,9 +17,11 @@ use FoF\Upload\Adapters\Flysystem;
 use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
+use FoF\Upload\Processors\ImageProcessor;
 use Illuminate\Console\Command;
 use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\Geometry\Rectangle;
 use Intervention\Image\ImageManager;
 
 class BackfillThumbnailsCommand extends Command
@@ -35,7 +37,8 @@ class BackfillThumbnailsCommand extends Command
         DefaultDownloader $downloader,
         ImageManager $imageManager,
         Manager $manager,
-        SettingsRepositoryInterface $settings
+        SettingsRepositoryInterface $settings,
+        ImageProcessor $processor
     ): void {
         $supportedMimes = ['image/jpeg', 'image/png', 'image/gif'];
         $chunkSize = max(1, (int) $this->option('chunk'));
@@ -83,7 +86,7 @@ class BackfillThumbnailsCommand extends Command
         $dimensionsOnly = 0;
         $skipped = 0;
 
-        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $manager, $bar, $useWebp, $maxWidth, $quality, &$generated, &$dimensionsOnly, &$skipped) {
+        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $manager, $processor, $bar, $useWebp, $maxWidth, $quality, &$generated, &$dimensionsOnly, &$skipped) {
             foreach ($files as $file) {
                 try {
                     $needsThumbnail = empty($file->thumbnail_url);
@@ -97,6 +100,31 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
+
+                    if ($file->type === 'image/gif' && !$processor->canDecodeGif($imageData)) {
+                        [$width, $height] = $processor->gifSize($imageData);
+
+                        if ($width === 0 || $height === 0) {
+                            throw new DecoderException('the GIF has no size');
+                        }
+
+                        if ($needsThumbnail) {
+                            $this->newLine();
+                            $this->line("Skipped {$file->base_name} (uuid: {$file->uuid}): the animation is too large to decode, so posts show the original");
+                            $skipped++;
+                            $bar->advance();
+                            continue;
+                        }
+
+                        $size = (new Rectangle($width, $height))->scaleDown(width: $maxWidth);
+                        $file->thumbnail_width = $size->width();
+                        $file->thumbnail_height = $size->height();
+                        $file->save();
+                        $dimensionsOnly++;
+                        $bar->advance();
+                        continue;
+                    }
+
                     $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
                     $thumb->scaleDown(width: $maxWidth);
 
