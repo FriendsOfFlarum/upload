@@ -44,7 +44,7 @@ class WatermarkDeleteController extends AbstractDeleteController
 
         $path = $this->settings->get(self::SETTINGS_KEY);
 
-        if ($this->assetsDir->exists($path)) {
+        if ($path && $this->assetsDir->exists($path)) {
             $this->assetsDir->delete($path);
         }
 

@@ -82,8 +82,8 @@ Each mime type row can be given an optional **Permission label** (e.g. `Images`,
 
 **How to configure:**
 1. Go to **Admin → Extensions → FoF Upload**.
-2. In the Mime Types section, enter a label in the **Permission label** field for any type you want to restrict (e.g. `Images`).
-3. Save settings — the permission appears immediately in **Admin → Permissions** under the Start section.
+2. On the **Files** tab, under **File types**, enter a label in the **Permission label** field for any type you want to restrict (e.g. `Images`).
+3. Save settings — the permission appears on the **Permissions** tab, and in **Admin → Permissions** under the Start section.
 4. Adjust which groups have that permission as needed.
 
 ### Watermark Configuration
@@ -94,12 +94,12 @@ When **Watermark images** is enabled, FoF Upload stamps every uploaded JPEG or P
 |---|---|---|
 | **Watermark size (% of image width)** | `25` | The watermark is scaled so its width equals this percentage of the uploaded image's width. A value of `25` means the watermark will always be one-quarter the width of the image, regardless of upload dimensions. |
 | **Watermark opacity (0–100)** | `100` | Opacity of the placed watermark. `100` is fully opaque; `0` is invisible. |
-| **Padding from edge (px)** | `10` | Inward pixel offset from the corner or edge set by the **Position** field. Set to `0` to place the watermark flush against the edge. |
+| **Padding from edge (px)** | `10` | Inward pixel offset from the corner or edge set by the **Watermark position** field. Set to `0` to place the watermark flush against the edge. |
 
 **How to configure:**
 1. Go to **Admin → Extensions → FoF Upload**.
-2. Enable **Watermark images** and upload your watermark file.
-3. Choose a **Position** (e.g. `bottom-right`).
+2. On the **Images** tab, upload your watermark file, then enable **Watermark images**.
+3. Choose a **Watermark position** (e.g. Bottom right).
 4. Adjust size %, opacity, and padding to taste.
 5. Save — the settings are applied to every new image upload.
 

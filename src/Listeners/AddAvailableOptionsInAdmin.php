@@ -35,6 +35,14 @@ class AddAvailableOptionsInAdmin
         $event->settings['fof-upload.php_ini.upload_max_filesize'] = ini_get('upload_max_filesize');
         $event->settings['fof-upload.fileinfo_available'] = MimeTypeDetector::fileinfoAvailable();
 
+        // Not a registered default: a bucket that was never set means S3 isn't set up.
+        $event->settings['fof-upload.awsS3Bucket'] ??= '';
+
+        // Until file types are saved, the ones that apply depend on the installed adapters.
+        if ($this->util->getJsonValue($event->settings['fof-upload.mimeTypes'] ?? null, collect())->filter()->isEmpty()) {
+            $event->settings['fof-upload.mimeTypes'] = json_encode($this->util->defaultMimeTypes(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
         // Expose mime-type permissions for dynamic frontend registration in the permission grid
         $mimePermissions = $this->util->getMimePermissions();
         $event->settings['fof-upload.mimePermissions'] = $mimePermissions->toArray();
