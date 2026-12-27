@@ -15,18 +15,19 @@ namespace FoF\Upload\Tests\integration\api;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\User\User;
 use FoF\Upload\Tests\EnhancedTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Tests for the per-mime-type permission scoping feature.
  *
- * When a mime type config includes a `permission_slug`, the UploadHandler
+ * When a mime type config includes a permission label or slug, the UploadHandler
  * performs an additional assertCan('fof-upload.upload-mime.{slug}') check
  * on top of the base 'fof-upload.upload' check (AND logic).
  *
  * These tests verify:
- * - Both permissions are required when a slug is configured.
- * - Base-only check applies when no slug is configured (backwards compat).
+ * - Both permissions are required when a label or slug is configured.
+ * - Base-only check applies when neither is configured (backwards compat).
  * - Admin bypasses all mime-specific permission checks.
  * - Per-mime permissions are independent: having one doesn't grant another.
  */
@@ -197,7 +198,7 @@ class MimePermissionTest extends EnhancedTestCase
     }
 
     // -------------------------------------------------------------------------
-    // Backwards compatibility: no slug → base permission only
+    // Backwards compatibility: no label or slug → base permission only
     // -------------------------------------------------------------------------
 
     #[Test]
@@ -349,5 +350,73 @@ class MimePermissionTest extends EnhancedTestCase
             $this->uploadImage()->getStatusCode(),
             'Image upload should still require mime permission'
         );
+    }
+
+    // -------------------------------------------------------------------------
+    // Labels in any script
+    // -------------------------------------------------------------------------
+
+    /** @return array<string, array{string, ?string}> */
+    public static function labels(): array
+    {
+        return [
+            'a label without Latin letters' => ['图片', ''],
+            'a label without a saved slug'  => ['Images', null],
+            'a label of zero'               => ['0', '0'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('labels')]
+    public function any_label_makes_a_permission(string $label, ?string $slug): void
+    {
+        $this->setting('fof-upload.mimeTypes', json_encode([
+            self::MIME_IMAGE => ['adapter' => 'local', 'template' => 'just-url', 'permission_label' => $label, 'permission_slug' => $slug],
+            self::MIME_TEXT  => ['adapter' => 'local', 'template' => 'just-url', 'permission_label' => ' ', 'permission_slug' => ''],
+        ]));
+        $this->grantPermission('fof-upload.upload');
+
+        $this->assertEquals(422, $this->uploadImage()->getStatusCode());
+        $this->assertEquals(200, $this->uploadText()->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('labels')]
+    public function any_label_can_be_granted(string $label, ?string $slug): void
+    {
+        $this->setting('fof-upload.mimeTypes', json_encode([
+            self::MIME_IMAGE => ['adapter' => 'local', 'template' => 'just-url', 'permission_label' => $label, 'permission_slug' => $slug],
+        ]));
+        $this->grantPermission('fof-upload.upload');
+        $this->grantPermission('fof-upload.upload-mime.'.$slug);
+
+        $this->assertEquals(200, $this->uploadImage()->getStatusCode());
+    }
+
+    // -------------------------------------------------------------------------
+    // Rules without a pattern
+    // -------------------------------------------------------------------------
+
+    #[Test]
+    public function a_rule_without_a_pattern_is_ignored(): void
+    {
+        $this->setting('fof-upload.mimeTypes', json_encode([
+            ''              => ['adapter' => 'local', 'template' => 'just-url'],
+            self::MIME_TEXT => ['adapter' => 'local', 'template' => 'just-url'],
+        ]));
+        $this->grantPermission('fof-upload.upload');
+
+        $this->assertEquals(200, $this->uploadText()->getStatusCode());
+        $this->assertEquals(422, $this->uploadImage()->getStatusCode());
+    }
+
+    #[Test]
+    public function nothing_can_be_uploaded_when_no_rule_has_a_pattern(): void
+    {
+        $this->setting('fof-upload.mimeTypes', json_encode(['' => ['adapter' => 'local', 'template' => 'just-url']]));
+        $this->grantPermission('fof-upload.upload');
+
+        $this->assertEquals(422, $this->uploadImage()->getStatusCode());
+        $this->assertEquals(422, $this->uploadText()->getStatusCode());
     }
 }

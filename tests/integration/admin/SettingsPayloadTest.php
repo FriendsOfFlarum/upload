@@ -13,12 +13,15 @@
 namespace FoF\Upload\Tests\integration\admin;
 
 use Flarum\Foundation\ValidationException;
+use Flarum\Group\Group;
+use Flarum\Group\Permission;
 use Flarum\Settings\Event\Deserializing;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
 use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Helpers\Util;
 use Illuminate\Contracts\Events\Dispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class SettingsPayloadTest extends TestCase
@@ -153,5 +156,156 @@ class SettingsPayloadTest extends TestCase
         $this->expectException(ValidationException::class);
 
         $this->app()->getContainer()->make(Manager::class)->instantiate('aws-s3');
+    }
+
+    #[Test]
+    public function rules_without_a_pattern_are_shown_to_be_corrected(): void
+    {
+        $saved = json_encode(['' => ['adapter' => 'local', 'template' => 'file']]);
+
+        $this->setting('fof-upload.mimeTypes', $saved);
+
+        $this->assertSame($saved, $this->payload()['fof-upload.mimeTypes']);
+    }
+
+    /**
+     * @param array<array{string, string, 2?: string}> $permissions The label and slug of each file type, and the permission it had before.
+     */
+    private function savePermissions(array $permissions): void
+    {
+        $types = [];
+
+        foreach ($permissions as $i => $permission) {
+            $types["^test\/$i$"] = [
+                'adapter'          => 'local',
+                'template'         => 'file',
+                'permission_label' => $permission[0],
+                'permission_slug'  => $permission[1],
+            ] + (isset($permission[2]) ? ['permission_from' => $permission[2]] : []);
+        }
+
+        $this->setting('fof-upload.mimeTypes', json_encode($types));
+    }
+
+    /**
+     * @param array<string, int[]> $groups The groups that have each permission.
+     */
+    private function alreadySetUp(array $groups): void
+    {
+        $rows = [];
+
+        foreach ($groups as $slug => $ids) {
+            foreach ($ids as $id) {
+                $rows[] = ['permission' => 'fof-upload.upload-mime.'.$slug, 'group_id' => $id];
+            }
+        }
+
+        $this->prepareDatabase([
+            Group::class       => [['id' => 5, 'name_singular' => 'Photographer', 'name_plural' => 'Photographers']],
+            'group_permission' => $rows,
+        ]);
+        $this->setting('fof-upload.seededMimePermissions', json_encode(array_map('strval', array_keys($groups))));
+    }
+
+    /**
+     * @return int[]
+     */
+    private function groupsWith(string $slug): array
+    {
+        return Permission::query()
+            ->where('permission', 'fof-upload.upload-mime.'.$slug)
+            ->orderBy('group_id')
+            ->pluck('group_id')
+            ->all();
+    }
+
+    #[Test]
+    public function a_new_permission_is_given_to_members(): void
+    {
+        $this->savePermissions([['Images', 'images'], ['0', '0']]);
+        $this->payload();
+
+        $this->assertSame([Group::MEMBER_ID], $this->groupsWith('images'));
+        $this->assertSame([Group::MEMBER_ID], $this->groupsWith('0'));
+    }
+
+    #[Test]
+    public function a_permission_is_given_to_members_only_once(): void
+    {
+        $this->savePermissions([['Images', 'images'], ['图片', '']]);
+        $this->alreadySetUp(['images' => [], '' => [Group::MODERATOR_ID]]);
+        $this->payload();
+
+        $this->assertSame([], $this->groupsWith('images'));
+        $this->assertSame([Group::MODERATOR_ID], $this->groupsWith(''));
+    }
+
+    #[Test]
+    public function a_file_type_keeps_its_groups_in_a_permission_of_its_own(): void
+    {
+        $this->savePermissions([['Images', 'images'], ['Photos', 'photos', 'images'], ['Scans', 'scans', '']]);
+        $this->alreadySetUp(['images' => [Group::MODERATOR_ID, 5], '' => []]);
+        $this->payload();
+
+        $this->assertSame([Group::MODERATOR_ID, 5], $this->groupsWith('images'));
+        $this->assertSame([Group::MODERATOR_ID, 5], $this->groupsWith('photos'));
+        $this->assertSame([], $this->groupsWith('scans'));
+    }
+
+    /** @return array<string, array{int[], int[], int[]}> */
+    public static function groupsInCommon(): array
+    {
+        return [
+            'some groups'              => [[4, 5], [5], [5]],
+            'no groups'                => [[4], [5], []],
+            'members and moderators'   => [[Group::MEMBER_ID], [Group::MODERATOR_ID], [Group::MODERATOR_ID]],
+            'moderators and everyone'  => [[Group::MODERATOR_ID], [Group::GUEST_ID], [Group::MODERATOR_ID]],
+            'members and everyone'     => [[Group::MEMBER_ID], [Group::GUEST_ID], [Group::MEMBER_ID]],
+            'members and nobody'       => [[Group::MEMBER_ID], [], []],
+        ];
+    }
+
+    /**
+     * @param int[] $first
+     * @param int[] $second
+     * @param int[] $common
+     */
+    #[Test]
+    #[DataProvider('groupsInCommon')]
+    public function file_types_that_come_to_share_a_permission_keep_the_groups_they_had_in_common(array $first, array $second, array $common): void
+    {
+        $this->savePermissions([['Media', 'media'], ['Media', 'media', '0'], ['Media', 'media', '00']]);
+        $this->alreadySetUp(['0' => $first, '00' => $second]);
+        $this->payload();
+
+        $this->assertSame($common, $this->groupsWith('media'));
+    }
+
+    #[Test]
+    public function a_new_permission_that_has_groups_is_left_alone(): void
+    {
+        $this->savePermissions([['Images', 'images']]);
+        $this->prepareDatabase(['group_permission' => [['permission' => 'fof-upload.upload-mime.images', 'group_id' => Group::MODERATOR_ID]]]);
+        $this->payload();
+
+        $this->assertSame([Group::MODERATOR_ID], $this->groupsWith('images'));
+    }
+
+    #[Test]
+    public function a_permission_that_is_set_up_does_not_take_groups_from_another(): void
+    {
+        $this->savePermissions([['Images', 'images'], ['Photos', 'photos', 'images']]);
+        $this->alreadySetUp(['images' => [Group::MEMBER_ID], 'photos' => [Group::MODERATOR_ID]]);
+        $this->payload();
+
+        $this->assertSame([Group::MODERATOR_ID], $this->groupsWith('photos'));
+    }
+
+    #[Test]
+    public function the_payload_names_every_permission_that_is_set_up(): void
+    {
+        $this->savePermissions([['Images', 'images']]);
+
+        $this->assertSame(['images'], json_decode($this->payload()['fof-upload.seededMimePermissions'], true));
     }
 }
