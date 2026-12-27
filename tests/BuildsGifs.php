@@ -27,12 +27,14 @@ trait BuildsGifs
         int $frames,
         string $version = '89a',
         int $controlSize = 4,
+        int $disposal = 1,
+        bool $control = true,
         string $data = "\x02\x44\x01",
         string $start = '',
         string $between = '',
         string $end = ''
     ): string {
-        $frame = "\x21\xf9".chr($controlSize)."\x04\x05\0\0\0"
+        $frame = ($control ? "\x21\xf9".chr($controlSize).chr($disposal << 2)."\x05\0\0\0" : '')
             ."\x2c".pack('vvvvC', 0, 0, 1, 1, 0)."\x02$data\0";
 
         return "GIF$version".pack('vvCCC', $width, $height, 0x80, 0, 0)."\0\0\0\xff\xff\xff"

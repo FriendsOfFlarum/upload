@@ -120,6 +120,8 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 > **GIF support:** Animated GIF uploads now also benefit from the **Resize images** setting. Watermarks are intentionally not applied to GIFs to avoid palette quality degradation.
 >
 > **Large animations** are stored exactly as uploaded: they are not resized, keep their metadata and get no thumbnail, so posts show the original. Decoding them can use more memory than the server has. An animation is large when its frames add up to more than 24 million pixels, such as 51 frames of 800 × 600. Every frame counts as at least 200 × 200, so one with more than 600 frames is always large. Decoding one just under the limit takes about 200 MB with GD, or 400 MB with Imagick.
+>
+> **GIFs the image library can't decode** are stored the same way, as long as the file is complete. With the GD driver, that includes some that browsers play normally, such as animations without graphic control blocks.
 
 ### Image Thumbnails
 
