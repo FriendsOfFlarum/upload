@@ -28,6 +28,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[CoversClass(ImageProcessor::class)]
 class ImageProcessorWatermarkTest extends TestCase
@@ -105,7 +106,7 @@ class ImageProcessorWatermarkTest extends TestCase
         $factory = $this->createStub(Factory::class);
         $factory->method('disk')->willReturn($disk);
 
-        return new ImageProcessor($settings, ImageManager::gd(), $factory, $logger ?? new NullLogger());
+        return new ImageProcessor($settings, ImageManager::gd(), $factory, $logger ?? new NullLogger(), $this->createStub(TranslatorInterface::class));
     }
 
     private function processWith(ImageProcessor $processor, int $size = 200): string

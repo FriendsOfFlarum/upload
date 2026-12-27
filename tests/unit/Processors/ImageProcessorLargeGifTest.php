@@ -28,6 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Decoding every frame of a large animation can get the PHP worker killed,
@@ -68,7 +69,7 @@ class ImageProcessorLargeGifTest extends TestCase
         $factory = $this->createStub(Factory::class);
         $factory->method('disk')->willReturn($this->createStub(Filesystem::class));
 
-        return new ImageProcessor($repo, $manager, $factory, new NullLogger());
+        return new ImageProcessor($repo, $manager, $factory, new NullLogger(), $this->createStub(TranslatorInterface::class));
     }
 
     private function managerThatMustNotDecode(): ImageManager

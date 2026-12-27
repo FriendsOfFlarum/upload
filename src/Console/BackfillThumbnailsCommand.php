@@ -101,16 +101,17 @@ class BackfillThumbnailsCommand extends Command
 
                     $imageData = $response->getBody()->getContents();
 
-                    if ($file->type === 'image/gif' && !$processor->canDecodeGif($imageData)) {
-                        [$width, $height] = $processor->gifSize($imageData);
+                    if (!$processor->canDecode($imageData, $file->type)) {
+                        [$width, $height] = $processor->imageSize($imageData);
 
                         if ($width === 0 || $height === 0) {
-                            throw new DecoderException('the GIF has no size');
+                            throw new DecoderException('the image has no size');
                         }
 
-                        if ($needsThumbnail) {
+                        // The header of a JPEG or PNG doesn't tell its size once turned upright.
+                        if ($needsThumbnail || $file->type !== 'image/gif') {
                             $this->newLine();
-                            $this->line("Skipped {$file->base_name} (uuid: {$file->uuid}): the animation is too large to decode, so posts show the original");
+                            $this->line("Skipped {$file->base_name} (uuid: {$file->uuid}): the image is too large to decode");
                             $skipped++;
                             $bar->advance();
                             continue;

@@ -121,6 +121,16 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 >
 > **Large animations** are stored exactly as uploaded: they are not resized, keep their metadata and get no thumbnail, so posts show the original. Decoding them can use more memory than the server has. An animation is large when its frames add up to more than 24 million pixels, such as 51 frames of 800 × 600. Every frame counts as at least 200 × 200, so one with more than 600 frames is always large. Decoding one just under the limit takes about 200 MB with GD, or 400 MB with Imagick.
 
+### Image Resolution Limit
+
+JPEG, PNG and GIF uploads are decoded to resize and watermark them, record their dimensions and generate thumbnails. That takes about 8 MB of memory per megapixel with GD (9 MB with Imagick), however small the file is. Images over the limit are refused with a message giving the reason, also when they would be resized.
+
+| Setting | Default | Description |
+|---|---|---|
+| **Maximum megapixels per image** | `64` | Enough for photos from 64 MP cameras (9248 × 6936). Raise it to accept larger ones if PHP and the server have the memory, or lower it if large photos make uploads run out of memory. |
+
+Images already stored are kept. The [backfill commands](#backfillthumbnailscommand) skip the ones over the limit.
+
 ### Image Thumbnails
 
 FoF Upload can generate a **downscaled thumbnail** at upload time to significantly reduce bandwidth for large-image forums. The original file is always kept intact.

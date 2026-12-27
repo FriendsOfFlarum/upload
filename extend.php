@@ -185,6 +185,7 @@ return [
 
     (new Extend\Settings())
         ->default('fof-upload.maxFileSize', Util::DEFAULT_MAX_FILE_SIZE)
+        ->default('fof-upload.maxImageMegapixels', Util::DEFAULT_MAX_IMAGE_MEGAPIXELS)
         ->default('fof-upload.s3CustomUrl', '')  // Default to empty, meaning use AWS default URL
         ->default('fof-upload.svgAnimateAllowed', false)
         ->default('fof-upload.generateThumbnails', true)
