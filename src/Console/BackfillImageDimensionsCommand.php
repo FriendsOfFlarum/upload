@@ -14,6 +14,7 @@ namespace FoF\Upload\Console;
 
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
+use FoF\Upload\Processors\GifHeader;
 use Illuminate\Console\Command;
 use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
@@ -72,10 +73,18 @@ class BackfillImageDimensionsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
-                    $image = $imageManager->read($imageData, BinaryImageDecoder::class);
+                    $gif = $file->type === 'image/gif' ? GifHeader::fromString($imageData) : null;
 
-                    $file->image_width = $image->width();
-                    $file->image_height = $image->height();
+                    if ($gif?->isTooLargeToDecode()) {
+                        $file->image_width = $gif->width;
+                        $file->image_height = $gif->height;
+                    } else {
+                        $image = $imageManager->read($imageData, BinaryImageDecoder::class);
+
+                        $file->image_width = $image->width();
+                        $file->image_height = $image->height();
+                    }
+
                     $file->save();
 
                     $updated++;

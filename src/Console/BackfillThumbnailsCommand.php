@@ -17,6 +17,7 @@ use FoF\Upload\Adapters\Flysystem;
 use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
+use FoF\Upload\Processors\GifHeader;
 use Illuminate\Console\Command;
 use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
@@ -97,6 +98,15 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
+
+                    if ($file->type === 'image/gif' && GifHeader::fromString($imageData)?->isTooLargeToDecode()) {
+                        $this->newLine();
+                        $this->warn("Skipped {$file->base_name} (uuid: {$file->uuid}): the animation is too large to decode");
+                        $skipped++;
+                        $bar->advance();
+                        continue;
+                    }
+
                     $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
                     $thumb->scaleDown(width: $maxWidth);
 

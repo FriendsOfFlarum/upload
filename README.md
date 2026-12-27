@@ -118,6 +118,8 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 **No configuration is required** — this happens automatically for all new JPEG, PNG, and GIF uploads. Images uploaded before this feature was added will not have stored dimensions; they continue to render without `width`/`height` attributes and are unaffected.
 
 > **GIF support:** Animated GIF uploads now also benefit from the **Resize images** setting. Watermarks are intentionally not applied to GIFs to avoid palette quality degradation.
+>
+> **Very large animations** (more than 50 million pixels across all frames, such as 1880 × 912 with 30 frames) are stored exactly as uploaded: they are not resized and get no thumbnail, so posts show the original. Decoding them can use more memory than the server allows.
 
 ### Image Thumbnails
 

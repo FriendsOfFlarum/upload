@@ -52,6 +52,20 @@ class ImageProcessor implements Processable
             return;
         }
 
+        if ($mimeType === 'image/gif' && ($gif = GifHeader::fromPath($upload->getRealPath()))?->isTooLargeToDecode()) {
+            // Stored as uploaded, without a thumbnail: posts then show the original, still animated.
+            $file->image_width = $gif->width;
+            $file->image_height = $gif->height;
+
+            $this->logger->info('[FoF Upload] Animated GIF stored without processing: it is too large to decode safely.', [
+                'width'  => $gif->width,
+                'height' => $gif->height,
+                'frames' => $gif->frames,
+            ]);
+
+            return;
+        }
+
         try {
             $image = $this->imageManager->read($upload->getRealPath());
         } catch (RuntimeException|ValueError $e) {
@@ -104,6 +118,10 @@ class ImageProcessor implements Processable
     public function generateThumbnailFromContents(File $file, string $contents): void
     {
         if (!in_array($file->type, self::PROCESSED_TYPES, true) || !$this->settings->get('fof-upload.generateThumbnails')) {
+            return;
+        }
+
+        if ($file->type === 'image/gif' && GifHeader::fromString($contents)?->isTooLargeToDecode()) {
             return;
         }
 
