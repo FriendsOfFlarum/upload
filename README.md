@@ -127,9 +127,11 @@ JPEG, PNG and GIF uploads are decoded to resize and watermark them, record their
 
 | Setting | Default | Description |
 |---|---|---|
-| **Maximum megapixels per image** | `64` | Enough for photos from 64 MP cameras (9248 × 6936). Raise it to accept larger ones if PHP and the server have the memory, or lower it if large photos make uploads run out of memory. |
+| **Maximum megapixels per image** | `64` | Enough for photos from 64 MP cameras (9248 × 6936). Raise it to accept larger ones if PHP and the server have the memory, or lower it if large photos make uploads run out of memory. Left empty, the default applies. |
 
-Images already stored are kept. The [backfill commands](#backfillthumbnailscommand) skip the ones over the limit.
+A limit below 24 also lowers what counts as a [large animation](#image-dimensions--layout-shift-prevention).
+
+Images already stored are kept. The [backfill commands](#backfillthumbnailscommand) skip the ones over the limit, so raise it for the run to include them if the server has the memory.
 
 ### Image Thumbnails
 
@@ -464,7 +466,7 @@ Run with a smaller chunk size on a large forum:
 php flarum fof:upload:backfill-dimensions --chunk=25
 ```
 
-> **Note:** The command is safe to run multiple times — it only processes images where `image_width` is still `NULL`. If a file is unreachable (e.g. deleted from storage) it is skipped with a warning and the command continues.
+> **Note:** The command is safe to run multiple times — it only processes images where `image_width` is still `NULL`. If a file is unreachable (e.g. deleted from storage) or over the [resolution limit](#image-resolution-limit) it is skipped with a warning and the command continues.
 
 ### BackfillThumbnailsCommand
 
@@ -472,7 +474,7 @@ The `php flarum fof:upload:backfill-thumbnails` command generates thumbnails for
 
 The command downloads each image via the same storage backend used to upload it, scales it to the configured thumbnail width, encodes it as WebP (or the original format if WebP is disabled), and writes the thumbnail file alongside the original. Uploads already having a `thumbnail_url` are skipped automatically.
 
-> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends. [Large animations](#image-dimensions--layout-shift-prevention) are skipped too, but are downloaded again on every run to check their size.
+> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends. [Large animations](#image-dimensions--layout-shift-prevention) and images over the [resolution limit](#image-resolution-limit) are skipped too, but are downloaded again on every run to check their size.
 
 #### Options
 

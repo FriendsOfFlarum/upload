@@ -141,8 +141,8 @@ class ImageProcessorLargeGifTest extends TestCase
     public static function corruptGifs(): array
     {
         return [
-            'only headers, no trailer'  => [fn (self $test) => substr($test->gif(65535, 65535, 2), 0, -1)],
-            'text after the headers'    => [fn (self $test) => substr($test->gif(65535, 65535, 2), 0, -1).'not an image'],
+            'only headers, no trailer'  => [fn (self $test) => substr($test->gif(1880, 912, 142), 0, -1)],
+            'text after the headers'    => [fn (self $test) => substr($test->gif(1880, 912, 142), 0, -1).'not an image'],
             'frames without data'       => [fn (self $test) => $test->gif(1880, 912, 142, data: '')],
             'irregular control blocks'  => [fn (self $test) => $test->gif(1880, 912, 142, controlSize: 3)],
             'stray byte between frames' => [fn (self $test) => $test->gif(1880, 912, 142, between: "\0")],
@@ -159,7 +159,7 @@ class ImageProcessorLargeGifTest extends TestCase
     {
         $manager = $this->managerThatMustNotDecode();
 
-        $this->expectException(ValidationException::class);
+        $this->expectExceptionObject(new ValidationException(['upload' => 'Corrupted image']));
 
         $this->upload($manager, $gif($this));
     }
@@ -189,7 +189,7 @@ class ImageProcessorLargeGifTest extends TestCase
 
         $this->assertTrue($processor->canDecodeGif($this->gif(4000, 1000, 6)));
         $this->assertFalse($processor->canDecodeGif($this->gif(4000, 1000, 7)));
-        // Still images have no limit, whatever their format.
+        // A still image only has to be under the limit for every format.
         $this->assertTrue($processor->canDecodeGif($this->gif(10000, 6000, 1)));
     }
 

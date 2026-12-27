@@ -800,8 +800,9 @@ export default class UploadPage extends ExtensionPage<ExtensionPageAttrs> {
               id="UploadPage-maxImageMegapixels"
               className="FormControl"
               type="number"
-              min="1"
+              min="0"
               step="any"
+              placeholder="64"
               value={this.values.maxImageMegapixels()}
               oninput={withAttr('value', this.values.maxImageMegapixels)}
             />

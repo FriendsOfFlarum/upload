@@ -153,7 +153,12 @@ class ImageProcessor implements Processable
 
     protected function hasTooManyPixels(int $width, int $height): bool
     {
-        return $width * $height > $this->getMaxMegapixels() * self::PIXELS_PER_MEGAPIXEL;
+        return $width * $height > $this->getMaxPixels();
+    }
+
+    protected function getMaxPixels(): float
+    {
+        return $this->getMaxMegapixels() * self::PIXELS_PER_MEGAPIXEL;
     }
 
     protected function getMaxMegapixels(): float
@@ -198,12 +203,12 @@ class ImageProcessor implements Processable
     }
 
     /**
-     * Over all frames. The same as core's limit for its own images: decoding
-     * holds two copies at once, about 200 MB with GD and 400 MB with Imagick.
+     * Over all frames. At most core's limit for its own images: decoding holds
+     * two copies at once, about 200 MB with GD and 400 MB with Imagick.
      */
-    protected function getMaxAnimationPixels(): int
+    protected function getMaxAnimationPixels(): int|float
     {
-        return 24_000_000;
+        return min(24_000_000, $this->getMaxPixels());
     }
 
     /**

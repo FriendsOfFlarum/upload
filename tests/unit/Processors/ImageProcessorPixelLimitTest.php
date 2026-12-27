@@ -52,9 +52,12 @@ class ImageProcessorPixelLimitTest extends TestCase
         parent::tearDown();
     }
 
-    private function processor(mixed $limit, ?ImageManager $manager = null): ImageProcessor
+    /**
+     * @param array<string, mixed> $settings
+     */
+    private function processor(mixed $limit, ?ImageManager $manager = null, array $settings = []): ImageProcessor
     {
-        $settings = [
+        $settings += [
             'fof-upload.maxImageMegapixels' => $limit,
             'fof-upload.generateThumbnails' => true,
             'fof-upload.thumbnailMaxWidth'  => 50,
@@ -146,12 +149,13 @@ class ImageProcessorPixelLimitTest extends TestCase
     public static function limits(): array
     {
         return [
-            // What cameras sold as 48, 50, 64 and 200 megapixels produce.
             '48 MP photo at 48'            => [48, 8064, 6048, true],
             '50 MP photo at 48'            => [48, 8160, 6144, true],
             '64 MP photo at 64'            => [64, 9248, 6936, true],
             '200 MP photo at 200'          => ['200', 16320, 12240, true],
             '108 MP photo at 64'           => [64, 12000, 9000, false],
+            'exactly the limit'            => [64, 8192, 8192, true],
+            'one row over the limit'       => [64, 8192, 8193, false],
             'a fraction'                   => ['0.5', 1000, 1000, false],
             'never saved'                  => [null, 9248, 6936, true],
             'never saved, over default'    => [null, 12000, 9000, false],
@@ -167,6 +171,28 @@ class ImageProcessorPixelLimitTest extends TestCase
     public function the_limit_is_in_megapixels(mixed $limit, int $width, int $height, bool $allowed): void
     {
         $this->assertSame($allowed, $this->processor($limit)->canDecode($this->pngHeader($width, $height), 'image/png'));
+    }
+
+    #[Test]
+    public function resizing_does_not_lift_the_limit(): void
+    {
+        $processor = $this->processor(64, settings: ['fof-upload.mustResize' => true, 'fof-upload.resizeMaxWidth' => 100]);
+
+        $this->expectExceptionMessage('too_many_pixels');
+
+        $this->upload($processor, $this->pngHeader(12000, 9000), 'image/png');
+    }
+
+    #[Test]
+    public function an_animation_over_a_lowered_limit_is_stored_as_uploaded(): void
+    {
+        $gif = $this->gif(1000, 1000, 20);
+
+        $file = $this->upload($this->processor(2), $gif, 'image/gif');
+
+        $this->assertSame($gif, file_get_contents($this->path));
+        $this->assertSame(1000, $file->image_width);
+        $this->assertNull($file->thumbnailContent);
     }
 
     #[Test]
