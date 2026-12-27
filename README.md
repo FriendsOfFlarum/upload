@@ -123,6 +123,10 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 >
 > **GIFs the image library can't decode** are stored the same way, as long as the file is complete. With the GD driver, that includes some that browsers play normally, such as animations without graphic control blocks.
 
+### Photo Metadata
+
+JPEG and PNG photos are stored without the metadata a camera or phone adds, such as the GPS coordinates they were taken at, and so are their thumbnails. With Imagick they keep their colour profile. Other types can keep their metadata: WebP, AVIF and TIFF images, for example, are stored exactly as uploaded. Images that are already stored are not changed.
+
 ### Image Resolution Limit
 
 JPEG, PNG and GIF uploads are decoded to resize and watermark them, record their dimensions and generate thumbnails. That takes about 8 MB of memory per megapixel with GD (9 MB with Imagick), however small the file is. Images over the limit are refused with a message giving the reason, also when they would be resized.
