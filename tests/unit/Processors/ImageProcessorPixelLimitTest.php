@@ -109,6 +109,38 @@ class ImageProcessorPixelLimitTest extends TestCase
     }
 
     /**
+     * @return array<string, array{int, int, int}>
+     */
+    public static function webpsTooLargeToDecode(): array
+    {
+        return [
+            'still'    => [12000, 9000, 0],
+            'animated' => [2000, 2000, 7],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('webpsTooLargeToDecode')]
+    public function a_webp_with_too_many_pixels_is_stored_without_decoding(int $width, int $height, int $frames): void
+    {
+        $uint24 = fn (int $number) => substr(pack('V', $number), 0, 3);
+        $chunk = fn (string $name, string $data) => $name.pack('V', strlen($data)).$data;
+        $size = $uint24($width - 1).$uint24($height - 1);
+
+        $body = 'WEBP'.$chunk('VP8X', ($frames ? "\x02" : "\0")."\0\0\0".$size);
+        if ($frames) {
+            $frame = $chunk('ANMF', $uint24(0).$uint24(0).$size.$uint24(100)."\0".$chunk('VP8L', "\x2f\0\0\0\0\0"));
+            $body .= $chunk('ANIM', "\0\0\0\0\0\0").str_repeat($frame, $frames);
+        }
+        $contents = 'RIFF'.pack('V', strlen($body)).$body;
+
+        $file = $this->upload($this->processor(64), $contents, 'image/webp');
+
+        $this->assertNull($file->thumbnailContent);
+        $this->assertSame($contents, file_get_contents($this->path));
+    }
+
+    /**
      * @param callable(self): string $contents
      */
     #[Test]

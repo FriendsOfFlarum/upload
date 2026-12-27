@@ -540,7 +540,7 @@ class ImageProcessorThumbnailTest extends TestCase
         $factory = $this->createStub(Factory::class);
         $factory->method('disk')->willReturn($this->createStub(Filesystem::class));
 
-        $processor = new class($repo, ImageManager::gd(), $factory) extends ImageProcessor {
+        $processor = new class($repo, ImageManager::gd(), $factory, new NullLogger(), $this->createStub(TranslatorInterface::class)) extends ImageProcessor {
             public function generateThumbnail(File $file, ImageInterface $image, string $mimeType): void
             {
                 $file->thumbnail_width = 400;

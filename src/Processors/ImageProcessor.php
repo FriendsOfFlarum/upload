@@ -176,7 +176,8 @@ class ImageProcessor implements Processable
             return false;
         }
 
-        return $mimeType !== 'image/gif' || $this->canDecodeGif($contents);
+        // Both can be animated, and the limit for frames counts them the same way.
+        return !in_array($mimeType, ['image/gif', 'image/webp'], true) || $this->canDecodeGif($contents);
     }
 
     protected function hasTooManyPixels(int $width, int $height): bool
@@ -346,6 +347,10 @@ class ImageProcessor implements Processable
      */
     protected function processThumbnailOnly(File $file, string $path, string $mimeType): void
     {
+        if (!$this->canDecode((string) @file_get_contents($path), $mimeType)) {
+            return;
+        }
+
         try {
             $image = $this->imageManager->read($path);
             $image->orient();
