@@ -18,7 +18,7 @@ trait BuildsGifs
      * A GIF whose frames are 1x1 on a canvas of the given size: tiny on disk,
      * but every frame decodes to the whole canvas.
      *
-     * @param string $data The sub-blocks holding the pixels of each frame.
+     * @param string $data    The sub-blocks holding the pixels of each frame.
      * @param string $between Bytes between the frames, where only blocks belong.
      */
     protected function gif(
