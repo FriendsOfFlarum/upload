@@ -125,7 +125,7 @@ class WatermarkUploadTest extends TestCase
         $response = $this->upload($contents, $filename, $type);
 
         $this->assertEquals(422, $response->getStatusCode());
-        $this->assertNull($this->watermarkPath());
+        $this->assertSame('', $this->watermarkPath());
         $this->assertSame([], $this->storedWatermarks());
     }
 

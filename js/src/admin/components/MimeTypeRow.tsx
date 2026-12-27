@@ -3,6 +3,8 @@ import Component, { ComponentAttrs } from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import Select from 'flarum/common/components/Select';
 import Tooltip from 'flarum/common/components/Tooltip';
+import ItemList from 'flarum/common/utils/ItemList';
+import classList from 'flarum/common/utils/classList';
 import withAttr from 'flarum/common/utils/withAttr';
 import type Mithril from 'mithril';
 import { buildPattern, isValidSubtype, parsePattern, suggestedSubtypes } from '../utils/mimePatterns';
@@ -17,6 +19,8 @@ export interface MimeTypeRowAttrs extends ComponentAttrs {
   /** Position in the list, used for the first-match-wins ordering controls. */
   index: number;
   total: number;
+  /** Why the row can't be saved, if it can't. */
+  error?: Mithril.Children;
   onPatternChange: (next: string) => void;
   onAdapterChange: (next: string) => void;
   onTemplateChange: (next: string) => void;
@@ -43,71 +47,104 @@ export default class MimeTypeRow extends Component<MimeTypeRowAttrs> {
   addingSubtype = false;
   newSubtype = '';
 
-  view(vnode: Mithril.Vnode<MimeTypeRowAttrs, this>) {
-    const { pattern, index, total } = this.attrs;
+  view(): Mithril.Children {
+    return (
+      <tr className={classList('UploadPage-mimeTypeRow', { 'UploadPage-mimeTypeRow--invalid': this.attrs.error })}>{this.cellItems().toArray()}</tr>
+    );
+  }
+
+  /** The row's cells, under the keys and priorities of `FileTypesSetting.columnItems()`. */
+  cellItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const { pattern } = this.attrs;
     const parsed = parsePattern(pattern);
-    const showRaw = this.editingRaw || !parsed.friendly;
+
+    items.add(
+      'pattern',
+      <td className="UploadPage-mimeTypeCell UploadPage-mimeTypeCell--pattern">
+        {this.editingRaw || !parsed.friendly ? this.rawPatternInput(parsed.friendly) : this.chipEditor(parsed.type, parsed.subtypes)}
+        {this.attrs.error ? <p className="UploadPage-mimeTypeError">{this.attrs.error}</p> : null}
+      </td>,
+      50
+    );
+
+    items.add(
+      'storage',
+      <td className="UploadPage-mimeTypeCell" data-label={this.columnLabel('storage')}>
+        <Select
+          options={this.attrs.adapterOptions}
+          value={this.attrs.adapter || 'local'}
+          onchange={(v: string) => this.attrs.onAdapterChange(v)}
+          aria-label={this.columnLabel('storage')}
+        />
+      </td>,
+      40
+    );
+
+    items.add(
+      'display',
+      <td className="UploadPage-mimeTypeCell" data-label={this.columnLabel('display')}>
+        <Select
+          options={this.attrs.templateOptions}
+          value={this.attrs.template || 'file'}
+          onchange={(v: string) => this.attrs.onTemplateChange(v)}
+          aria-label={this.columnLabel('display')}
+        />
+      </td>,
+      30
+    );
+
+    items.add(
+      'permission',
+      <td className="UploadPage-mimeTypeCell" data-label={this.columnLabel('permission')}>
+        <input
+          className="FormControl"
+          aria-label={this.columnLabel('permission')}
+          placeholder={app.translator.trans('fof-upload.admin.labels.preferences.mime_type_permission_placeholder', {}, true)}
+          value={this.attrs.permissionLabel}
+          oninput={withAttr('value', (v: string) => this.attrs.onPermissionLabelChange(v))}
+        />
+      </td>,
+      20
+    );
+
+    items.add('actions', <td className="UploadPage-mimeTypeCell UploadPage-mimeTypeActions">{this.actionItems().toArray()}</td>, 10);
+
+    return items;
+  }
+
+  actionItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const { index, total, onMove, onRemove } = this.attrs;
+
+    items.add(
+      'move-up',
+      this.actionButton('mime_move_up', 'fas fa-chevron-up', () => onMove(-1), index === 0),
+      30
+    );
+    items.add(
+      'move-down',
+      this.actionButton('mime_move_down', 'fas fa-chevron-down', () => onMove(1), index === total - 1),
+      20
+    );
+    items.add('remove', this.actionButton('mime_type_remove', 'fas fa-trash', onRemove), 10);
+
+    return items;
+  }
+
+  protected actionButton(key: string, icon: string, onclick: () => void, disabled = false): Mithril.Children {
+    const label = app.translator.trans(`fof-upload.admin.labels.preferences.${key}`, {}, true);
 
     return (
-      <tr className="UploadPage-mimeTypeRow">
-        <td className="UploadPage-mimeTypeCell UploadPage-mimeTypeCell--pattern">
-          {showRaw ? this.rawPatternInput(parsed.friendly) : this.chipEditor(parsed.type, parsed.subtypes)}
-        </td>
-
-        <td className="UploadPage-mimeTypeCell">
-          <Select options={this.attrs.adapterOptions} value={this.attrs.adapter || 'local'} onchange={(v: string) => this.attrs.onAdapterChange(v)} />
-        </td>
-
-        <td className="UploadPage-mimeTypeCell">
-          <Select
-            options={this.attrs.templateOptions}
-            value={this.attrs.template || 'file'}
-            onchange={(v: string) => this.attrs.onTemplateChange(v)}
-          />
-        </td>
-
-        <td className="UploadPage-mimeTypeCell">
-          <input
-            className="FormControl"
-            placeholder={app.translator.trans('fof-upload.admin.labels.preferences.mime_type_permission_placeholder', {}, true)}
-            value={this.attrs.permissionLabel}
-            oninput={withAttr('value', (v: string) => this.attrs.onPermissionLabelChange(v))}
-          />
-        </td>
-
-        <td className="UploadPage-mimeTypeCell UploadPage-mimeTypeActions">
-          <Tooltip text={app.translator.trans('fof-upload.admin.labels.preferences.mime_move_up', {}, true)}>
-            <Button
-              type="button"
-              className="Button Button--icon Button--text"
-              icon="fas fa-chevron-up"
-              disabled={index === 0}
-              aria-label={app.translator.trans('fof-upload.admin.labels.preferences.mime_move_up', {}, true)}
-              onclick={() => this.attrs.onMove(-1)}
-            />
-          </Tooltip>
-          <Tooltip text={app.translator.trans('fof-upload.admin.labels.preferences.mime_move_down', {}, true)}>
-            <Button
-              type="button"
-              className="Button Button--icon Button--text"
-              icon="fas fa-chevron-down"
-              disabled={index === total - 1}
-              aria-label={app.translator.trans('fof-upload.admin.labels.preferences.mime_move_down', {}, true)}
-              onclick={() => this.attrs.onMove(1)}
-            />
-          </Tooltip>
-          <Tooltip text={app.translator.trans('fof-upload.admin.labels.preferences.mime_type_remove', {}, true)}>
-            <Button
-              type="button"
-              className="Button Button--icon Button--text UploadPage-mimeTypeRemove"
-              icon="fas fa-trash"
-              aria-label={app.translator.trans('fof-upload.admin.labels.preferences.mime_type_remove', {}, true)}
-              onclick={() => this.attrs.onRemove()}
-            />
-          </Tooltip>
-        </td>
-      </tr>
+      <Tooltip text={label}>
+        <Button type="button" className="Button Button--icon Button--text" icon={icon} disabled={disabled} aria-label={label} onclick={onclick} />
+      </Tooltip>
     );
+  }
+
+  /** On a phone the columns are stacked, without the table's headings. */
+  columnLabel(column: string): string {
+    return app.translator.trans(`fof-upload.admin.labels.preferences.mime_column_${column}`, {}, true);
   }
 
   /**
@@ -124,7 +161,12 @@ export default class MimeTypeRow extends Component<MimeTypeRowAttrs> {
           className="FormControl UploadPage-mimeTypeInput"
           value={this.attrs.pattern}
           spellcheck={false}
-          oninput={withAttr('value', (v: string) => this.attrs.onPatternChange(v))}
+          aria-label={this.columnLabel('pattern')}
+          oninput={withAttr('value', (v: string) => {
+            // Stay here when what's typed so far could be shown as chips.
+            this.editingRaw = true;
+            this.attrs.onPatternChange(v);
+          })}
         />
         <div className="UploadPage-patternMeta">
           {canReturnToChips || parsePattern(this.attrs.pattern).friendly ? (

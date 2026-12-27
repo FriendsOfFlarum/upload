@@ -51,18 +51,15 @@ fof-upload:
         Existing thumbnails keep their current quality until regenerated with the backfill command.
       watermark: |
         Choose whether images will have a watermark added during upload. Watermarks are added to non-gifs based on your preferences below.
-      storage_intro: |
-        Services you have configured, or that a file type is using, are shown here. You can set up a service
-        before pointing any file type at it — assign it on the Files tab when you are ready.
-      storage_configure_another: |
-        Other storage services are installed but not yet set up. Configuring one does not change where files go
-        until you assign it to a file type.
+      storage_other: |
+        Services you have configured, or that a file type is using, are shown above. Setting one up does not change
+        where files go until you assign it to a file type on the Files tab.
       storage_not_installed: "Looking for Amazon S3, Cloudflare R2 or Qiniu? Those need an extra package — see <a>installing storage adapters</a>."
       local_cdn: |
         Optional. If you serve <code>assets/files</code> through a CDN, enter its base URL and uploaded file links will use it.
         Leave blank to serve files directly from your forum.
       s3_provider: |
-        Choosing your provider sets the endpoint format, addressing style and ACL support below. Pick "Other S3-compatible"
+        Choosing your provider shows the fields it needs and sets the addressing style below. Pick "Other S3-compatible"
         if yours is not listed.
       s3_endpoint: |
         The provider's S3 API URL — not your bucket's public URL. Amazon S3 does not need one.
@@ -79,7 +76,7 @@ fof-upload:
         The public base URL your files are served from — a CDN or custom domain in front of the bucket.
         Leave blank to use the provider's default URL. Must include <code>https://</code>.
       s3_instance_profile: |
-        Leave both blank to use an IAM role instead — only works on EC2, ECS or EKS.
+        Leave the access key ID and secret blank to use an IAM role instead — only works on EC2, ECS or EKS.
       composer_buttons: |
         By default both the media manager button and upload button are visible. You can also choose to display only one button.
     tabs:
@@ -87,12 +84,11 @@ fof-upload:
       storage: Storage
       images: Images
       advanced: Advanced
-      unsaved_changes: This tab has unsaved changes
-      unsaved_hint: You have unsaved changes.
     labels:
       storage:
         configure_another: "Configure another storage service ({count} available)"
         hide_unused: Hide services that are not in use
+        other: Other storage services
       aws-s3:
         bucket: Bucket
         key: Access key ID
@@ -100,17 +96,15 @@ fof-upload:
         secret: Secret access key
         title: S3 storage
         provider: Provider
-        advanced_title: Advanced options
         endpoint: Endpoint
         use_path_style_endpoint: Use path-style addressing
         acl: Access Control List (ACL)
         custom_url: Public URL
       disable-download-logging:
         title: Disable logging downloads
-        toggle: Disable
       disable-hotlink-protection:
         title: Disable hotlink protection
-        toggle: Disable
+      downloads: Downloads
       imgur:
         client_id: Imgur client ID
         deprecated: Imgur no longer issues API client IDs, so this adapter is deprecated and will be removed in a future version. Move these file types to another storage adapter.
@@ -122,15 +116,17 @@ fof-upload:
       configured_by_environment: Your storage settings have been pre-configured via environment variables.
       qiniu:
         title: Qiniu storage settings
-        key: Key
-        secret: Secret
-        bucket: Bucket
+        key: Qiniu access key
+        secret: Qiniu secret key
+        bucket: Qiniu bucket
       preferences:
+        limits: File size and extensions
         max_file_size: Maximum file size
+        max_file_size_unit: Unit
         max_file_size_equivalent: "Stored as <code>{kb}</code> KB ({value})."
+        php_ini_values: "Your <code>php.ini</code> values are <code>post_max_size={post}</code> and <code>upload_max_filesize={upload}</code>. Ensure the value set here is below these thresholds, or adjust them accordingly. If using <code>Nginx</code>, also ensure that <code>client_max_body_size</code> is of sufficient size for your chosen max limit."
         mime_types: "File types"
         mime_type_regex_placeholder: "e.g. ^image/(jpeg|png|gif)$"
-        mime_type_regex_invalid: "Invalid regex (e.g. empty alternatives like ||)"
         mime_type_permission_placeholder: "Optional, e.g. Images"
         mime_type_remove: Remove this file type
         mime_type_add: Add this file type
@@ -142,6 +138,8 @@ fof-upload:
         mime_column_display_help: How the file appears in a post — an inline preview, a download button, and so on.
         mime_column_permission: Permission label
         mime_column_permission_help: Optional. Naming a group here creates a permission so you can control who may upload these files.
+        mime_blank: "Enter a pattern. Without one, this rule will not be saved."
+        mime_duplicate: "A rule above has the same pattern, so this one will not be saved."
         mime_move_up: Move up (matched earlier)
         mime_move_down: Move down (matched later)
         mime_edit_pattern: Edit pattern
@@ -160,8 +158,6 @@ fof-upload:
         archives: Archives (zip, tar, 7z)
         audio: Audio
         video: Video
-        title: General preferences
-        php_ini_values: "Your <code>php.ini</code> values are <code>post_max_size={post}</code> and <code>upload_max_filesize={upload}</code>. Ensure the value set here is below these thresholds, or adjust them accordingly. If using <code>Nginx</code>, also ensure that <code>client_max_body_size</code> is of sufficient size for your chosen max limit."
       pixel_limit:
         title: Image resolution limit
         max: Maximum megapixels per image
@@ -183,6 +179,16 @@ fof-upload:
         opacity: "Watermark opacity (0–100)"
         padding: "Padding from edge (px)"
         position: Watermark position
+        positions:
+          top-left: Top left
+          top: Top
+          top-right: Top right
+          left: Left
+          center: Center
+          right: Right
+          bottom-left: Bottom left
+          bottom: Bottom
+          bottom-right: Bottom right
         size_percent: "Watermark size (% of image width)"
         title: Watermark images
         toggle: Watermark images
@@ -192,6 +198,7 @@ fof-upload:
         help: Configure how SVG files are processed and sanitized when uploaded. SVG files can contain potentially harmful scripts and should be handled carefully. Uploaded SVGs are sanitized on upload and harmful scripts and tags are removed.
         allow_animate_help: Enabling SVG animations may introduce security vulnerabilities as animated SVGs can contain malicious code. Enable this setting at your own risk and only if you trust your users.
       composer_buttons:
+        section: Composer
         title: Composer buttons
         options:
           both: Both

@@ -183,15 +183,50 @@ return [
         ->handler(InvalidUploadException::class, ExceptionHandler::class)
         ->status(InvalidDownloadException::TYPE, 502),
 
+    // Every setting on the admin page needs a default: without one, the page saves it
+    // along with the first change made to any other. Those of the S3 bucket and
+    // the file types are in AddAvailableOptionsInAdmin.
     (new Extend\Settings())
         ->default('fof-upload.maxFileSize', Util::DEFAULT_MAX_FILE_SIZE)
+        ->default('fof-upload.whitelistedClientExtensions', '')
+        ->default('fof-upload.cdnUrl', '')
+        ->default('fof-upload.imgurClientId', '')
+        ->default('fof-upload.qiniuKey', '')
+        ->default('fof-upload.qiniuSecret', '')
+        ->default('fof-upload.qiniuBucket', '')
+        ->default('fof-upload.awsS3Key', '')
+        ->default('fof-upload.awsS3Secret', '')
+        ->default('fof-upload.awsS3Region', '')
+        ->default('fof-upload.awsS3Endpoint', '')
+        ->default('fof-upload.awsS3CustomUrl', '')
+        ->default('fof-upload.awsS3UsePathStyleEndpoint', false)
+        ->default('fof-upload.awsS3ACL', '')
         ->default('fof-upload.maxImageMegapixels', Util::DEFAULT_MAX_IMAGE_MEGAPIXELS)
-        ->default('fof-upload.s3CustomUrl', '')  // Default to empty, meaning use AWS default URL
-        ->default('fof-upload.svgAnimateAllowed', false)
+        ->default('fof-upload.mustResize', false)
+        ->default('fof-upload.resizeMaxWidth', Util::DEFAULT_MAX_IMAGE_WIDTH)
         ->default('fof-upload.generateThumbnails', true)
         ->default('fof-upload.thumbnailWebp', true)
         ->default('fof-upload.thumbnailMaxWidth', 1000)
-        ->default('fof-upload.thumbnailQuality', 80),
+        ->default('fof-upload.thumbnailQuality', 80)
+        ->default('fof-upload.addsWatermarks', false)
+        ->default('fof-watermark_path', '')
+        ->default('fof-upload.watermarkPosition', 'bottom-right')
+        ->default('fof-upload.watermarkSizePercent', 25)
+        ->default('fof-upload.watermarkOpacity', 100)
+        ->default('fof-upload.watermarkPadding', 10)
+        ->default('fof-upload.svgAnimateAllowed', false)
+        ->default('fof-upload.composerButtonVisiblity', 'both')
+        ->default('fof-upload.disableHotlinkProtection', false)
+        ->default('fof-upload.disableDownloadLogging', false)
+        // A cleared number goes back to its default.
+        ->resetWhen('fof-upload.maxFileSize', 'blank')
+        ->resetWhen('fof-upload.maxImageMegapixels', 'blank')
+        ->resetWhen('fof-upload.resizeMaxWidth', 'blank')
+        ->resetWhen('fof-upload.thumbnailMaxWidth', 'blank')
+        ->resetWhen('fof-upload.thumbnailQuality', 'blank')
+        ->resetWhen('fof-upload.watermarkSizePercent', 'blank')
+        ->resetWhen('fof-upload.watermarkOpacity', 'blank')
+        ->resetWhen('fof-upload.watermarkPadding', 'blank'),
 
     new Extenders\AddPostDownloadTags(),
     new Extenders\CreateStorageFolder('tmp'),

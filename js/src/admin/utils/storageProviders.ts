@@ -20,7 +20,7 @@ export interface S3Provider {
   /**
    * Whether the provider honours S3 canned ACLs. Providers that ignore them
    * (R2, most MinIO deployments) reject or silently drop an ACL header, so the
-   * field is cleared and disabled.
+   * field is cleared, and disabled once it's empty.
    */
   supportsAcl: boolean;
   /** Placeholder for the public URL objects are served from. */

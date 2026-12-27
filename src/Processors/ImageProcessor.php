@@ -361,7 +361,13 @@ class ImageProcessor implements Processable
 
     protected function resize(ImageInterface $image): void
     {
-        $maxSize = $this->settings->get('fof-upload.resizeMaxWidth', Util::DEFAULT_MAX_IMAGE_WIDTH);
+        $maxSize = (int) $this->settings->get('fof-upload.resizeMaxWidth', Util::DEFAULT_MAX_IMAGE_WIDTH);
+
+        // The image library throws on these, which would refuse every upload.
+        if ($maxSize < 1) {
+            return;
+        }
+
         $image->scaleDown(width: $maxSize, height: $maxSize);
     }
 
