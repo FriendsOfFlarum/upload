@@ -103,6 +103,10 @@ When **Watermark images** is enabled, FoF Upload stamps every uploaded JPEG or P
 4. Adjust size %, opacity, and padding to taste.
 5. Save — the settings are applied to every new image upload.
 
+The watermark must be a JPEG, PNG, GIF, WebP or BMP image of at most 2 MB. It is stored as a PNG, keeping its transparency, and scaled down to fit 2000 × 2000 pixels if it is larger. Only the first frame of an animated GIF is used.
+
+> **If the watermark can't be read** (it was deleted, or the storage it is on is unavailable), images are still uploaded, but **without** a watermark, and a warning is written to the Flarum log. Those images are not watermarked later.
+
 > **Backwards compatibility:** Existing installs that used watermarks before these settings were introduced will use the defaults on next upload: 25% width, 100% opacity, 10 px padding. Set padding to `0` to restore the previous flush-edge behaviour.
 
 ### Image Dimensions & Layout Shift Prevention
@@ -189,7 +193,7 @@ FOF_UPLOAD_AWS_S3_BUCKET=your-bucket-name
 FOF_UPLOAD_AWS_S3_REGION=us-east-1
 
 # Optional
-FOF_UPLOAD_AWS_S3_ACL=public-read                    # Object ACL (public-read, private, etc.)
+FOF_UPLOAD_AWS_S3_ACL=public-read                    # Object ACL, only for buckets with ACLs enabled (see below)
 FOF_UPLOAD_AWS_S3_ENDPOINT=https://s3.example.com    # For S3-compatible services (MinIO, Wasabi, etc.)
 FOF_UPLOAD_AWS_S3_PATH_STYLE_ENDPOINT=true           # Required for MinIO and some S3-compatible services
 FOF_UPLOAD_AWS_S3_CUSTOM_URL=https://cdn.example.com # Custom domain for your bucket
@@ -208,7 +212,6 @@ FOF_UPLOAD_AWS_S3_REGION=us-east-1
 FOF_UPLOAD_AWS_S3_USE_IAM=true  # Enable IAM role authentication
 
 # Optional (same as above)
-FOF_UPLOAD_AWS_S3_ACL=public-read
 FOF_UPLOAD_CDN_URL=https://cdn.example.com
 ```
 
@@ -219,6 +222,8 @@ When `FOF_UPLOAD_AWS_S3_USE_IAM=true`, credentials are not required and the AWS 
 - IAM mode: Only `BUCKET`, `REGION`, and `USE_IAM=true` are required
 - If any required variable is missing, the extension falls back to database settings
 - Environment variables always override database settings when fully configured
+
+**Object ACLs:** leave `FOF_UPLOAD_AWS_S3_ACL` (or the ACL setting in the admin panel) empty to send no ACL with uploads. Amazon S3 buckets have had ACLs disabled by default since April 2023, and reject uploads that send one such as `public-read` or `private`; use a bucket policy or a CDN to make files readable instead. Without an ACL, the provider's or bucket's own default applies. If that default is public and uploaded files must not be, set the ACL to `private`.
 
 ##### S3-Compatible Services
 

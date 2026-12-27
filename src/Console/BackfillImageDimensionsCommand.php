@@ -15,6 +15,7 @@ namespace FoF\Upload\Console;
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
 use Illuminate\Console\Command;
+use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\ImageManager;
 
@@ -71,7 +72,7 @@ class BackfillImageDimensionsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
-                    $image = $imageManager->read($imageData);
+                    $image = $imageManager->read($imageData, BinaryImageDecoder::class);
 
                     $file->image_width = $image->width();
                     $file->image_height = $image->height();

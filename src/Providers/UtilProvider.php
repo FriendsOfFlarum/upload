@@ -14,6 +14,7 @@ namespace FoF\Upload\Providers;
 
 use Flarum\Foundation\AbstractServiceProvider;
 use FoF\Upload\Helpers\Util;
+use FoF\Upload\Processors\ImageProcessor;
 use FoF\Upload\Templates;
 use Illuminate\Contracts\Container\Container;
 
@@ -34,5 +35,8 @@ class UtilProvider extends AbstractServiceProvider
 
             return $util;
         });
+
+        // Shared so the watermark is read once for all the images of an upload.
+        $this->container->singleton(ImageProcessor::class);
     }
 }

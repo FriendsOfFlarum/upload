@@ -33,6 +33,8 @@ use FoF\Upload\File;
 use FoF\Upload\Mime\MimeTypeDetector;
 use FoF\Upload\Relations\EmbeddedFiles;
 use FoF\Upload\Validators\UploadValidator;
+use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\JoinClause;
@@ -277,12 +279,21 @@ class FileRepository
         return $download;
     }
 
+    private function fileMatchPattern(Connection $db, string $column): Expression
+    {
+        $value = "nullif({$db->getTablePrefix()}$column, '')";
+
+        // Older SQLite lacks CONCAT(), and PostgreSQL's CONCAT() skips NULL values.
+        return $db->raw(in_array($db->getDriverName(), ['sqlite', 'pgsql'], true)
+            ? "'%' || $value || '%'"
+            : "CONCAT('%', $value, '%')");
+    }
+
     public function matchFilesForPost(Post $post): void
     {
         $table = (new File())->getTable();
 
         $db = (new File())->getConnection();
-        $prefix = $db->getTablePrefix();
 
         File::query()
             // Files already mapped to the post.
@@ -293,9 +304,9 @@ class FileRepository
                     ->select($db->raw(1))
                     ->from('posts')
                     ->where('posts.id', $post->id)
-                    ->where(function ($q) use ($table, $db, $prefix) {
-                        $q->whereColumn('posts.content', 'like', $db->raw("CONCAT('%', $prefix$table.url, '%')"))
-                          ->orWhereColumn('posts.content', 'like', $db->raw("CONCAT('%', $prefix$table.uuid, '%')"));
+                    ->where(function ($q) use ($table, $db) {
+                        $q->whereColumn('posts.content', 'like', $this->fileMatchPattern($db, "$table.url"))
+                          ->orWhereColumn('posts.content', 'like', $this->fileMatchPattern($db, "$table.uuid"));
                     })
             )
             // Loop over every found item to de- or attach.
@@ -330,12 +341,12 @@ class FileRepository
             ->select("$table.*", $db->raw("$aggregateExpr as matched_post_ids"))
             // Join on the posts table so that we can find posts that contain the file url or uuid.
             // Some templates (e.g. FileTemplate) only embed the uuid in post content, not the url.
-            ->leftJoin('posts', function (JoinClause $join) use ($table, $db, $prefix) {
+            ->leftJoin('posts', function (JoinClause $join) use ($table, $db) {
                 $join
                     ->on("$table.actor_id", '=', 'posts.user_id')
-                    ->where(function ($q) use ($table, $db, $prefix) {
-                        $q->where('posts.content', 'like', $db->raw("CONCAT('%', $prefix$table.url, '%')"))
-                          ->orWhere('posts.content', 'like', $db->raw("CONCAT('%', $prefix$table.uuid, '%')"));
+                    ->where(function ($q) use ($table, $db) {
+                        $q->where('posts.content', 'like', $this->fileMatchPattern($db, "$table.url"))
+                          ->orWhere('posts.content', 'like', $this->fileMatchPattern($db, "$table.uuid"));
                     });
             })
             // Group the results by file id, this works together with the group_concat in the select.
@@ -376,12 +387,16 @@ class FileRepository
      */
     public function postsUsing(File $file): array
     {
-        return Post::query()
-            ->where(function (Builder $query) use ($file) {
-                $query->where('content', 'like', '%'.$file->uuid.'%');
+        $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
 
-                if ($file->url) {
-                    $query->orWhere('content', 'like', '%'.$file->url.'%');
+        if (!$identifiers) {
+            return [];
+        }
+
+        return Post::query()
+            ->where(function (Builder $query) use ($identifiers) {
+                foreach ($identifiers as $identifier) {
+                    $query->orWhere('content', 'like', '%'.$identifier.'%');
                 }
             })
             ->pluck('id')
@@ -413,6 +428,11 @@ class FileRepository
                 if ($posts = $this->postsUsing($file)) {
                     $file->posts()->syncWithoutDetaching($posts);
 
+                    return;
+                }
+
+                // Legacy URLs can be rewritten by the formatter, so a missing match is inconclusive without a UUID.
+                if (in_array($file->uuid, [null, ''], true)) {
                     return;
                 }
 

@@ -52,6 +52,10 @@ class UploadHandler implements RequestHandlerInterface
             new Upload($files, $actor, $hideFromMediaManager, $shared)
         );
 
+        if ($collection->isEmpty() && $files->isNotEmpty()) {
+            throw new InvalidUploadException('storage_failed', 500);
+        }
+
         if ($collection->isEmpty()) {
             throw new InvalidUploadException('no_files_made_it_to_upload', 400, [
                 'max' => $this->settings->get('fof-upload.maxFileSize', Util::DEFAULT_MAX_FILE_SIZE),

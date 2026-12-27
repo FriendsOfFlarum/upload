@@ -18,6 +18,7 @@ use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
 use Illuminate\Console\Command;
+use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\ImageManager;
 
@@ -96,7 +97,7 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
-                    $thumb = $imageManager->read($imageData);
+                    $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
                     $thumb->scaleDown(width: $maxWidth);
 
                     // Record the thumbnail's dimensions regardless of whether we (re)generate

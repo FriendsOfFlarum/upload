@@ -18,8 +18,11 @@ use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Throwable;
@@ -31,10 +34,14 @@ class ImageProcessor implements Processable
 
     protected \Illuminate\Contracts\Filesystem\Filesystem $assetsDir;
 
+    /** @var array{path: string, contents: string}|null */
+    private ?array $watermarkFile = null;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings,
         protected ImageManager $imageManager,
-        Factory $factory
+        Factory $factory,
+        protected LoggerInterface $logger
     ) {
         $this->assetsDir = $factory->disk('flarum-assets');
     }
@@ -101,7 +108,7 @@ class ImageProcessor implements Processable
         }
 
         try {
-            $image = $this->imageManager->read($contents);
+            $image = $this->imageManager->read($contents, BinaryImageDecoder::class);
         } catch (Throwable) {
             // Broad on purpose: the decoders also throw ValueError (#528), and
             // an optional thumbnail must never stop the file being stored.
@@ -159,18 +166,55 @@ class ImageProcessor implements Processable
     protected function watermark(ImageInterface $image): void
     {
         $watermarkPath = $this->settings->get('fof-watermark_path');
-        if ($watermarkPath && $this->assetsDir->exists($watermarkPath)) {
-            $fullPath = $this->assetsDir->path($watermarkPath);
-            $position = $this->settings->get('fof-upload.watermarkPosition', 'bottom-right');
-            $opacity = max(0, min(100, (int) $this->settings->get('fof-upload.watermarkOpacity', 100)));
-            $sizePercent = max(1, min(100, (int) $this->settings->get('fof-upload.watermarkSizePercent', 25)));
-            $padding = max(0, (int) $this->settings->get('fof-upload.watermarkPadding', 10));
-
-            $targetWidth = (int) round($image->width() * $sizePercent / 100);
-            $watermark = $this->imageManager->read($fullPath);
-            $watermark->scale(width: $targetWidth);
-
-            $image->place($watermark, $position, $padding, $padding, $opacity);
+        if (!$watermarkPath) {
+            return;
         }
+
+        try {
+            $contents = $this->watermarkContents($watermarkPath);
+
+            // Bytes only: the default decoders would also accept the contents as a local file path.
+            $watermark = $this->imageManager->read($contents, BinaryImageDecoder::class);
+        } catch (Throwable $e) {
+            // A broken watermark must not fail every image upload.
+            $this->logger->warning('[FoF Upload] Watermark skipped: it could not be read or decoded.', [
+                'path'      => $watermarkPath,
+                'exception' => $e,
+            ]);
+
+            return;
+        }
+
+        $position = $this->settings->get('fof-upload.watermarkPosition', 'bottom-right');
+        $opacity = max(0, min(100, (int) $this->settings->get('fof-upload.watermarkOpacity', 100)));
+        $sizePercent = max(1, min(100, (int) $this->settings->get('fof-upload.watermarkSizePercent', 25)));
+        $padding = max(0, (int) $this->settings->get('fof-upload.watermarkPadding', 10));
+
+        // Intervention rejects a width of 0, which rounding gives on very narrow images.
+        $watermark->scale(width: max(1, (int) round($image->width() * $sizePercent / 100)));
+
+        $image->place($watermark, $position, $padding, $padding, $opacity);
+    }
+
+    /**
+     * Kept for the other images of the same upload, as a remote disk downloads
+     * it each time. A new watermark always gets a new path.
+     */
+    private function watermarkContents(string $path): string
+    {
+        if ($this->watermarkFile === null || $this->watermarkFile['path'] !== $path) {
+            // The contents, not path(): on a remote disk such as S3, path() is the object key, not a local file.
+            // Laravel's get() returns null when a read fails, hiding the reason; its driver throws it.
+            $contents = $this->assetsDir instanceof FilesystemAdapter
+                ? $this->assetsDir->getDriver()->read($path)
+                : $this->assetsDir->get($path);
+
+            $this->watermarkFile = [
+                'path'     => $path,
+                'contents' => $contents ?? throw new RuntimeException('The watermark file is missing or unreadable.'),
+            ];
+        }
+
+        return $this->watermarkFile['contents'];
     }
 }
