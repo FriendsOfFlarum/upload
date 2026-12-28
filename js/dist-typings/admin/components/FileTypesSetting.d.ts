@@ -16,6 +16,8 @@ export type FileTypeRow = {
     id: number;
     pattern: string;
     config: FileTypeConfig;
+    /** As it was when the page was opened. A row added since has none. */
+    saved?: FileTypeConfig;
 };
 export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs = FileTypesSettingAttrs> extends Component<CustomAttrs> {
     /** The rows have ids, as a pattern changes while it's edited. */
@@ -50,4 +52,6 @@ export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs 
     removeRow(row: FileTypeRow): void;
     protected newRow(pattern: string, config: FileTypeConfig): FileTypeRow;
     protected setRows(rows: FileTypeRow[]): void;
+    /** The slugs of the permissions that have been given their first groups. */
+    protected knownPermissions(): string[];
 }
