@@ -74,11 +74,11 @@ class BackfillImageDimensionsCommand extends Command
 
                     $imageData = $response->getBody()->getContents();
 
-                    [$width, $height] = $processor->imageSize($imageData);
-
-                    if ($width === 0 || $height === 0) {
-                        throw new DecoderException('the image has no size');
+                    if ($processor->pixelsToDecode($imageData, $file->type) === null) {
+                        throw new DecoderException('the image has no size that can be read');
                     }
+
+                    [$width, $height] = $processor->imageSize($imageData);
 
                     // The header of a JPEG or PNG doesn't tell its size once turned upright.
                     if ($file->type !== 'image/gif') {

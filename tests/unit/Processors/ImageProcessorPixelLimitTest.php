@@ -143,6 +143,33 @@ class ImageProcessorPixelLimitTest extends TestCase
         $this->assertNull($file->thumbnailContent);
     }
 
+    #[Test]
+    public function a_png_counts_as_its_canvas(): void
+    {
+        $png = $this->pngWithCanvas(200, 100, 12000, 9000);
+
+        $this->assertFalse($this->processor(64)->canDecode($png, 'image/png'));
+        $this->assertTrue($this->processor(128)->canDecode($png, 'image/png'));
+
+        $this->expectExceptionObject(new ValidationException([
+            'upload' => 'fof-upload.api.upload_errors.too_many_decoded_pixels {"max":64}',
+        ]));
+
+        $this->upload($this->processor(64), $png, 'image/png');
+    }
+
+    #[Test]
+    public function a_png_whose_size_cannot_be_read_is_refused_as_corrupted(): void
+    {
+        $png = $this->iosPng(200, 100);
+
+        $this->assertFalse($this->processor(64)->canDecode($png, 'image/png'));
+
+        $this->expectExceptionObject(new ValidationException(['upload' => 'Corrupted image']));
+
+        $this->upload($this->processor(64), $png, 'image/png');
+    }
+
     /**
      * @return array<string, array{mixed, int, int, bool}>
      */
