@@ -154,6 +154,71 @@ class SharedFilesTest extends EnhancedTestCase
         $this->assertTrue($file->hidden);
     }
 
+    public static function visibilityProvider()
+    {
+        return [
+            'visible' => [false],
+            'hidden'  => [true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('visibilityProvider')]
+    public function a_shared_file_of_a_type_without_a_rule_is_refused(bool $hidden)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/fof/upload', [
+                'authenticatedAs' => 3,
+                'multipart'       => [
+                    $this->uploadFile($this->fixtures('Plain.txt')),
+                ],
+                'json' => [
+                    'options' => [
+                        'shared' => true,
+                        'hidden' => $hidden,
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(
+            'Uploading files of this type is not allowed.',
+            json_decode((string) $response->getBody(), true)['errors'][0]['detail']
+        );
+        $this->assertSame(0, File::query()->count());
+    }
+
+    /**
+     * It isn't stored with the rule's upload method, so what that supports doesn't matter.
+     */
+    #[Test]
+    public function a_hidden_shared_file_uploads_while_its_upload_method_only_takes_images()
+    {
+        $this->setting('fof-upload.imgurClientId', 'client');
+        $this->setting('fof-upload.mimeTypes', json_encode([
+            '^text\\/plain$' => ['adapter' => 'imgur', 'template' => 'file'],
+        ]));
+
+        $response = $this->send(
+            $this->request('POST', '/api/fof/upload', [
+                'authenticatedAs' => 3,
+                'multipart'       => [
+                    $this->uploadFile($this->fixtures('Plain.txt')),
+                ],
+                'json' => [
+                    'options' => [
+                        'shared' => true,
+                        'hidden' => true,
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame('private-shared', File::query()->first()->upload_method);
+    }
+
     #[Test]
     public function a_hidden_shared_file_uploads_while_its_mime_types_s3_has_no_bucket()
     {

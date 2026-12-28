@@ -5,30 +5,16 @@
 @import "./common/fileManagerModal.less";
 @import "./common/uploadButton.less";
 
+// The file types table needs more room than the fields of other sections.
+#fof-upload-section-file-types {
+  --settings-section-body-max-width: 1000px;
+}
+
 .UploadPage {
-  padding: 1.5rem 0;
-
-  @media @desktop-up {
-    &-container.container {
-      max-width: 900px;
-      margin: 0;
-    }
-
-    fieldset {
-      margin-bottom: 2rem;
-    }
+  &-warning {
+    margin-top: 20px;
   }
 
-  // One grid for the whole table.
-  //
-  // Each row was previously its own grid. `fr` and `minmax()` resolve per grid
-  // container against that container's own content, so the header row (short
-  // text) and the data rows (wide chips and selects) resolved to different track
-  // widths and could never line up. Declaring the columns once here, with rows
-  // spanning them via subgrid, makes every row share one set of tracks.
-  // A plain table. Columns align by definition, in every browser, with no
-  // per-row grid to keep in sync — an earlier grid version had each row sizing
-  // its own tracks, so the headings never lined up with the controls.
   &-mimeTypes {
     width: 100%;
     border-collapse: collapse;
@@ -36,32 +22,44 @@
 
     th,
     td {
-      text-align: left;
+      text-align: start;
       vertical-align: top;
-      padding: 0.5rem 0.5rem 0.5rem 0;
+      padding-block: 0.5rem;
+      padding-inline: 0 0.5rem;
 
       &:last-child {
-        padding-right: 0;
+        padding-inline-end: 0;
       }
     }
 
     // Proportional widths so the table adapts to the panel, with the pattern
     // column taking the space it needs for wrapped chips.
-    th:nth-child(1) {
+    .UploadPage-mimeTypeHeader--pattern {
       width: 38%;
     }
-    th:nth-child(2) {
+    .UploadPage-mimeTypeHeader--storage {
       width: 14%;
     }
-    th:nth-child(3) {
+    .UploadPage-mimeTypeHeader--display {
       width: 22%;
     }
-    th:nth-child(4) {
+    .UploadPage-mimeTypeHeader--permission {
       width: 18%;
     }
-    th:nth-child(5) {
+    .UploadPage-mimeTypeHeader--actions {
       width: 1%;
       white-space: nowrap;
+    }
+
+    @media @phone {
+      &,
+      tbody {
+        display: block;
+      }
+
+      td {
+        padding: 0;
+      }
     }
   }
 
@@ -78,84 +76,81 @@
 
     &-unit {
       flex: 0 0 auto;
+      width: auto;
+    }
+  }
+
+  // Rows are multi-line once chips wrap, so a divider keeps them distinct.
+  &-mimeTypeRow {
+    border-top: 1px solid var(--control-bg);
+
+    .Select {
+      display: block;
+      width: 100%;
+      min-width: 0;
 
       select {
-        width: auto;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+    }
+
+    @media @phone {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      padding-block: 1rem;
+
+      .UploadPage-mimeTypeCell--pattern {
+        grid-column: ~"1 / -1";
+      }
+
+      [data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 0.25rem;
+        color: var(--muted-color);
+        font-size: 0.85em;
+      }
+
+      .UploadPage-mimeTypeActions {
+        align-self: end;
+        text-align: end;
+
+        .Button {
+          padding: 0.5rem;
+        }
       }
     }
   }
 
-  // Rows span all five columns of the parent grid and inherit its tracks, so
-  // headings and controls always sit on the same boundaries.
-  // Rows are multi-line once chips wrap, so a divider keeps them distinct.
-  &-mimeTypeRow {
-    border-top: 1px solid var(--control-bg);
+  &-mimeTypeError {
+    margin: 0.5rem 0 0;
+    color: var(--validation-error-color);
+    font-size: 0.85em;
   }
 
-  &-mimeTypeRow .Select {
-    display: block;
-    width: 100%;
-    min-width: 0;
-
-    select {
-      width: 100%;
-      min-width: 0;
-      max-width: 100%;
-    }
-  }
-
-  &-mimeTypeInput,
-  &-mimeTypePermission {
+  &-mimeTypeInput {
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
   }
 
-  &-mimeTypeRow--invalid input.UploadPage-mimeTypeInput {
-    border-color: var(--alert-error-color);
-    box-shadow: 0 0 0 1px var(--alert-error-color);
-  }
-
-  &-mimeTypeAdd {
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--muted-color);
-  }
-
   &-templateList {
     margin: 0.5rem 0 1rem;
-    padding-left: 1.5rem;
+    padding-inline-start: 1.5rem;
 
     li {
       margin-bottom: 0.25rem;
     }
   }
 
-  &-composerButtons {
-    .Form-group {
-      margin-bottom: 0;
-    }
-  }
-
-  &-adapter {
-    margin-top: 1rem;
-
-    &--imgur .icon {
-      color: #ffcc00;
-    }
-
-    fieldset {
-      margin-bottom: 1.5rem;
-    }
-  }
-
-  // Column headings for the file-type grid. Same track sizing as the rows, so
-  // the labels stay aligned with the controls they describe.
   &-mimeTypeHeader {
     font-weight: bold;
     color: var(--muted-color);
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    padding-bottom: 0.25rem;
 
     @media @phone {
       display: none;
@@ -163,9 +158,6 @@
   }
 
   &-columnHeader {
-    // Sized on the span rather than the row: setting it on the row shrinks the
-    // grid tracks relative to the data rows, so the headings drift out of
-    // alignment with the controls they label.
     font-size: 0.85em;
     // Signals the tooltip without stealing attention from the values below.
     border-bottom: 1px dotted var(--muted-color);
@@ -184,7 +176,7 @@
     margin-top: 0.75rem;
   }
 
-  &-presetSelect select {
+  &-presetSelect {
     width: auto;
   }
 
@@ -197,6 +189,9 @@
   }
 
   &-mimeTypeName {
+    // Code, not text: in a right-to-left panel the slash would move to the front.
+    direction: ltr;
+    unicode-bidi: isolate;
     color: var(--muted-color);
     font-family: monospace;
     font-size: 0.9em;
@@ -262,6 +257,7 @@
 
   &-patternRaw {
     .UploadPage-mimeTypeInput {
+      direction: ltr;
       font-family: monospace;
       font-size: 0.9em;
     }
@@ -286,141 +282,12 @@
     }
   }
 
-  &-orderNote {
-    margin-top: 0.75rem;
-  }
-
   &-templateHelp {
     margin-top: 1rem;
 
     summary {
       cursor: pointer;
       color: var(--muted-color);
-    }
-  }
-
-  &-storageIntro {
-    margin-bottom: 1.5rem;
-  }
-
-  &-addStorage {
-    margin-top: 1.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--control-bg);
-
-    .helpText {
-      margin-top: 0.5rem;
-    }
-  }
-
-  &-hideUnused {
-    margin-top: 1rem;
-  }
-
-  // Pointer to the docs when a storage service is available but not installed.
-  &-uninstalled {
-    margin-top: 1.5rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--control-bg);
-  }
-
-  &-s3Advanced {
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--control-bg);
-
-    summary {
-      cursor: pointer;
-      font-weight: bold;
-      margin-bottom: 1rem;
-    }
-  }
-
-  &-actions {
-    position: sticky;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-top: 2rem;
-    padding: 1rem 0;
-    background: var(--body-bg);
-    // Keeps the save button reachable without scrolling to the end of a tab.
-    z-index: 1;
-  }
-
-  &-unsavedHint {
-    color: var(--muted-color);
-    font-size: 0.9em;
-  }
-}
-
-.SettingsTabs {
-  margin-bottom: 1rem;
-
-  &-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 2px solid var(--control-bg);
-  }
-
-  // Tabs are LinkButtons so each carries a real href — the active tab lives in
-  // the route, not component state. The Button chrome is stripped back to a
-  // tab strip.
-  &-tab.Button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.65rem 1rem;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    margin-bottom: -2px;
-    background: none;
-    box-shadow: none;
-    color: var(--muted-color);
-    font-weight: bold;
-
-    &:hover,
-    &:focus {
-      background: none;
-      color: var(--text-color);
-    }
-
-    &.SettingsTabs-tab--active {
-      color: var(--link-color);
-      border-bottom-color: var(--link-color);
-    }
-
-    .Button-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-  }
-
-  &-tabIcon {
-    font-size: 0.9em;
-  }
-
-  // Marks a tab holding edits that the single save button has not yet written.
-  &-tabDirty {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--link-color);
-  }
-
-  @media @phone {
-    &-tabLabel {
-      display: none;
-    }
-
-    &-tab {
-      flex: 1 1 auto;
-      justify-content: center;
     }
   }
 }

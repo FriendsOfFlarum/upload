@@ -17,9 +17,13 @@ use FoF\Upload\Adapters\Flysystem;
 use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Downloader\DefaultDownloader;
 use FoF\Upload\File;
+use FoF\Upload\Processors\ImageProcessor;
 use Illuminate\Console\Command;
+use Intervention\Image\Decoders\BinaryImageDecoder;
 use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\Geometry\Rectangle;
 use Intervention\Image\ImageManager;
+use RuntimeException;
 
 class BackfillThumbnailsCommand extends Command
 {
@@ -34,7 +38,8 @@ class BackfillThumbnailsCommand extends Command
         DefaultDownloader $downloader,
         ImageManager $imageManager,
         Manager $manager,
-        SettingsRepositoryInterface $settings
+        SettingsRepositoryInterface $settings,
+        ImageProcessor $processor
     ): void {
         $supportedMimes = ['image/jpeg', 'image/png', 'image/gif'];
         $chunkSize = max(1, (int) $this->option('chunk'));
@@ -82,7 +87,7 @@ class BackfillThumbnailsCommand extends Command
         $dimensionsOnly = 0;
         $skipped = 0;
 
-        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $manager, $bar, $useWebp, $maxWidth, $quality, &$generated, &$dimensionsOnly, &$skipped) {
+        $query->chunkById($chunkSize, function ($files) use ($downloader, $imageManager, $manager, $processor, $bar, $useWebp, $maxWidth, $quality, &$generated, &$dimensionsOnly, &$skipped) {
             foreach ($files as $file) {
                 try {
                     $needsThumbnail = empty($file->thumbnail_url);
@@ -96,7 +101,41 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $imageData = $response->getBody()->getContents();
-                    $thumb = $imageManager->read($imageData);
+
+                    if (!$processor->canDecode($imageData, $file->type)) {
+                        if ($processor->pixelsToDecode($imageData, $file->type) === null) {
+                            throw new DecoderException('the image has no size that can be read');
+                        }
+
+                        [$width, $height] = $processor->imageSize($imageData);
+
+                        // The header of a JPEG or PNG doesn't tell its size once turned upright.
+                        if ($needsThumbnail || $file->type !== 'image/gif') {
+                            $this->newLine();
+                            $this->line("Skipped {$file->base_name} (uuid: {$file->uuid}): the image is too large to decode");
+                            $skipped++;
+                            $bar->advance();
+                            continue;
+                        }
+
+                        $size = (new Rectangle($width, $height))->scaleDown(width: $maxWidth);
+                        $file->thumbnail_width = $size->width();
+                        $file->thumbnail_height = $size->height();
+                        $file->save();
+                        $dimensionsOnly++;
+                        $bar->advance();
+                        continue;
+                    }
+
+                    try {
+                        $thumb = $imageManager->read($imageData, BinaryImageDecoder::class);
+                    } catch (\Throwable $e) {
+                        // intervention/gif fails with PHP errors on GIFs that browsers play.
+                        throw $file->type === 'image/gif'
+                            ? new RuntimeException('could not decode the GIF, so posts show the original', previous: $e)
+                            : $e;
+                    }
+
                     $thumb->scaleDown(width: $maxWidth);
 
                     // Record the thumbnail's dimensions regardless of whether we (re)generate
@@ -115,6 +154,7 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $mimeType = $file->type;
+                    $processor->stripMetadata($thumb, $mimeType);
 
                     $thumbEncoded = $useWebp
                         ? $thumb->toWebp(quality: $quality)

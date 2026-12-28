@@ -1,6 +1,7 @@
 import { IFormModalAttrs } from 'flarum/common/components/FormModal';
 import FormModal from 'flarum/common/components/FormModal';
 import type Mithril from 'mithril';
+import type { ApiPayloadPlural } from 'flarum/common/Store';
 import type File from '../models/File';
 type NativeFile = globalThis.File;
 interface CustomAttrs extends IFormModalAttrs {
@@ -24,6 +25,11 @@ export default class UploadSharedFileModal extends FormModal<CustomAttrs> {
     onDrop(e: DragEvent): void;
     onDropzoneClick(): void;
     content(): JSX.Element;
+    /**
+     * One request per file: the files before a refused one would already be stored,
+     * and uploaded again by a retry. Only the refused ones stay in the list.
+     */
     upload(): Promise<void>;
+    uploadFile(file: NativeFile): Promise<ApiPayloadPlural>;
 }
 export {};

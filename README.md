@@ -67,6 +67,8 @@ Who may hide or delete a file in the Media Manager depends on whose file it is:
 
 Admins can always hide and delete any file. Listing the shared library needs **Access shared files in Media Manager** (or the shared-files upload permission). Deleting a file removes it, and its thumbnail, from storage; if the storage can't be reached, the file is kept so the delete can be retried.
 
+Shared files follow the **File types** like any other upload, also when they are hidden: a type without a rule is refused. A rule applies to all uploads, so to share a type that members may not upload themselves, give its rule a **Permission label** and take that permission from the Member group (see below). Whoever uploads the shared files needs it too.
+
 ### Per-Mime-Type Permission Scoping
 
 Each mime type row can be given an optional **Permission label** (e.g. `Images`, `Videos`, `Documents`). When a label is set, FoF Upload automatically:
@@ -82,9 +84,9 @@ Each mime type row can be given an optional **Permission label** (e.g. `Images`,
 
 **How to configure:**
 1. Go to **Admin → Extensions → FoF Upload**.
-2. In the Mime Types section, enter a label in the **Permission label** field for any type you want to restrict (e.g. `Images`).
-3. Save settings — the permission appears immediately in **Admin → Permissions** under the Start section.
-4. Adjust which groups have that permission as needed.
+2. On the **Files** tab, under **File types**, enter a label in the **Permission label** field for any type you want to restrict (e.g. `Images`).
+3. Save settings — the permission appears on the **Permissions** tab, and in **Admin → Permissions** under the Start section.
+4. Adjust which groups have that permission as needed. Changing the label later only renames the permission, and the same groups keep it. File types with the same label share one permission.
 
 ### Watermark Configuration
 
@@ -94,14 +96,18 @@ When **Watermark images** is enabled, FoF Upload stamps every uploaded JPEG or P
 |---|---|---|
 | **Watermark size (% of image width)** | `25` | The watermark is scaled so its width equals this percentage of the uploaded image's width. A value of `25` means the watermark will always be one-quarter the width of the image, regardless of upload dimensions. |
 | **Watermark opacity (0–100)** | `100` | Opacity of the placed watermark. `100` is fully opaque; `0` is invisible. |
-| **Padding from edge (px)** | `10` | Inward pixel offset from the corner or edge set by the **Position** field. Set to `0` to place the watermark flush against the edge. |
+| **Padding from edge (px)** | `10` | Inward pixel offset from the corner or edge set by the **Watermark position** field. Set to `0` to place the watermark flush against the edge. |
 
 **How to configure:**
 1. Go to **Admin → Extensions → FoF Upload**.
-2. Enable **Watermark images** and upload your watermark file.
-3. Choose a **Position** (e.g. `bottom-right`).
+2. On the **Images** tab, upload your watermark file, then enable **Watermark images**.
+3. Choose a **Watermark position** (e.g. Bottom right).
 4. Adjust size %, opacity, and padding to taste.
 5. Save — the settings are applied to every new image upload.
+
+The watermark must be a JPEG, PNG, GIF, WebP or BMP image of at most 2 MB. It is stored as a PNG, keeping its transparency, and scaled down to fit 2000 × 2000 pixels if it is larger. Only the first frame of an animated GIF is used.
+
+> **If the watermark can't be read** (it was deleted, or the storage it is on is unavailable), images are still uploaded, but **without** a watermark, and a warning is written to the Flarum log. Those images are not watermarked later.
 
 > **Backwards compatibility:** Existing installs that used watermarks before these settings were introduced will use the defaults on next upload: 25% width, 100% opacity, 10 px padding. Set padding to `0` to restore the previous flush-edge behaviour.
 
@@ -114,6 +120,28 @@ The stored dimensions are injected as `width` and `height` HTML attributes on th
 **No configuration is required** — this happens automatically for all new JPEG, PNG, and GIF uploads. Images uploaded before this feature was added will not have stored dimensions; they continue to render without `width`/`height` attributes and are unaffected.
 
 > **GIF support:** Animated GIF uploads now also benefit from the **Resize images** setting. Watermarks are intentionally not applied to GIFs to avoid palette quality degradation.
+>
+> **Large animations** are stored exactly as uploaded: they are not resized, keep their metadata and get no thumbnail, so posts show the original. Decoding them can use more memory than the server has. An animation is large when its frames add up to more than 24 million pixels, such as 51 frames of 800 × 600. Every frame counts as at least 200 × 200, so one with more than 600 frames is always large. Decoding one just under the limit takes about 200 MB with GD, or 400 MB with Imagick.
+>
+> **GIFs the image library can't decode** are stored the same way, as long as the file is complete. With the GD driver, that includes some that browsers play normally, such as animations without graphic control blocks.
+
+### Photo Metadata
+
+JPEG and PNG photos are stored without the metadata a camera or phone adds, such as the GPS coordinates they were taken at, and so are their thumbnails. With Imagick they keep their colour profile. Other types can keep their metadata: WebP, AVIF and TIFF images, for example, are stored exactly as uploaded. Images that are already stored are not changed.
+
+### Image Resolution Limit
+
+JPEG, PNG and GIF uploads are decoded to resize and watermark them, record their dimensions and generate thumbnails. That takes about 8 MB of memory per megapixel with GD (9 MB with Imagick), however small the file is. Images over the limit are refused with a message giving the reason, also when they would be resized.
+
+| Setting | Default | Description |
+|---|---|---|
+| **Maximum megapixels per image** | `64` | Enough for photos from 64 MP cameras (9248 × 6936). Raise it to accept larger ones if PHP and the server have the memory, or lower it if large photos make uploads run out of memory. Left empty, the default applies. |
+
+A PNG that ImageMagick cropped can still hold the size of the canvas it was cut from. It counts at that size, with either image driver. Saving it with `+repage` removes the canvas.
+
+A limit below 24 also lowers what counts as a [large animation](#image-dimensions--layout-shift-prevention).
+
+Images already stored are kept. The [backfill commands](#backfillthumbnailscommand) skip the ones over the limit, so raise it for the run to include them if the server has the memory.
 
 ### Image Thumbnails
 
@@ -189,7 +217,7 @@ FOF_UPLOAD_AWS_S3_BUCKET=your-bucket-name
 FOF_UPLOAD_AWS_S3_REGION=us-east-1
 
 # Optional
-FOF_UPLOAD_AWS_S3_ACL=public-read                    # Object ACL (public-read, private, etc.)
+FOF_UPLOAD_AWS_S3_ACL=public-read                    # Object ACL, only for buckets with ACLs enabled (see below)
 FOF_UPLOAD_AWS_S3_ENDPOINT=https://s3.example.com    # For S3-compatible services (MinIO, Wasabi, etc.)
 FOF_UPLOAD_AWS_S3_PATH_STYLE_ENDPOINT=true           # Required for MinIO and some S3-compatible services
 FOF_UPLOAD_AWS_S3_CUSTOM_URL=https://cdn.example.com # Custom domain for your bucket
@@ -207,7 +235,6 @@ FOF_UPLOAD_AWS_S3_REGION=us-east-1
 FOF_UPLOAD_AWS_S3_USE_IAM=true  # Enable IAM role authentication
 
 # Optional (same as above)
-FOF_UPLOAD_AWS_S3_ACL=public-read
 FOF_UPLOAD_CDN_URL=https://cdn.example.com
 ```
 
@@ -218,6 +245,8 @@ When `FOF_UPLOAD_AWS_S3_USE_IAM=true`, credentials are not required and the AWS 
 - IAM mode: Only `BUCKET`, `REGION`, and `USE_IAM=true` are required
 - If any required variable is missing, the extension falls back to database settings
 - Environment variables always override database settings when fully configured
+
+**Object ACLs:** leave `FOF_UPLOAD_AWS_S3_ACL` (or the ACL setting in the admin panel) empty to send no ACL with uploads. Amazon S3 buckets have had ACLs disabled by default since April 2023, and reject uploads that send one such as `public-read` or `private`; use a bucket policy or a CDN to make files readable instead. Without an ACL, the provider's or bucket's own default applies. If that default is public and uploaded files must not be, set the ACL to `private`.
 
 ##### S3-Compatible Services
 
@@ -418,7 +447,7 @@ php flarum fof:upload --map --cleanup --force
 
 The `php flarum fof:upload:backfill-dimensions` command retroactively stores `image_width` and `image_height` for existing JPEG, PNG, and GIF uploads that were created before the dimension-storage feature was introduced.
 
-The command downloads each image (using whatever storage backend the file was uploaded to — local, S3, CDN, etc.), reads its dimensions with Intervention Image, and saves them to the database. Images that already have dimensions stored are skipped automatically.
+The command downloads each image (using whatever storage backend the file was uploaded to — local, S3, CDN, etc.), reads its dimensions, and saves them to the database. Images that already have dimensions stored are skipped automatically.
 
 #### Options
 
@@ -447,7 +476,7 @@ Run with a smaller chunk size on a large forum:
 php flarum fof:upload:backfill-dimensions --chunk=25
 ```
 
-> **Note:** The command is safe to run multiple times — it only processes images where `image_width` is still `NULL`. If a file is unreachable (e.g. deleted from storage) it is skipped with a warning and the command continues.
+> **Note:** The command is safe to run multiple times — it only processes images where `image_width` is still `NULL`. If a file is unreachable (e.g. deleted from storage) or over the [resolution limit](#image-resolution-limit) it is skipped with a warning and the command continues.
 
 ### BackfillThumbnailsCommand
 
@@ -455,7 +484,7 @@ The `php flarum fof:upload:backfill-thumbnails` command generates thumbnails for
 
 The command downloads each image via the same storage backend used to upload it, scales it to the configured thumbnail width, encodes it as WebP (or the original format if WebP is disabled), and writes the thumbnail file alongside the original. Uploads already having a `thumbnail_url` are skipped automatically.
 
-> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends.
+> **Note:** Imgur and private-shared uploads are skipped — thumbnails are not supported for those backends. [Large animations](#image-dimensions--layout-shift-prevention) and images over the [resolution limit](#image-resolution-limit) are skipped too, but are downloaded again on every run to check their size.
 
 #### Options
 

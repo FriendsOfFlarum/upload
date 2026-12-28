@@ -12,6 +12,7 @@
 
 namespace FoF\Upload\Adapters;
 
+use Aws\CommandInterface;
 use Aws\S3\S3Client;
 use Flarum\Foundation\Paths;
 use Flarum\Foundation\ValidationException;
@@ -32,6 +33,7 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 use League\Flysystem\Visibility;
 use Overtrue\Flysystem\Qiniu\QiniuAdapter;
+use Psr\Http\Message\RequestInterface;
 use Qiniu\Http\Client as QiniuClient;
 
 class Manager
@@ -147,10 +149,22 @@ class Manager
             $s3Config['credentials'] = $config['credentials'];
         }
 
-        $leagueAdapter = new AwsS3V3Adapter(
-            new S3Client($s3Config),
-            $config['bucket']
-        );
+        $client = new S3Client($s3Config);
+
+        // Flysystem sends the "private" ACL when it isn't given one, and a bucket
+        // with ACLs disabled (the AWS default) rejects any upload that sends it.
+        if (empty($config['acl'])) {
+            $client->getHandlerList()->appendInit(
+                fn (callable $handler) => function (CommandInterface $command, ?RequestInterface $request = null) use ($handler) {
+                    unset($command['ACL']);
+
+                    return $handler($command, $request);
+                },
+                'fof-upload.no-acl'
+            );
+        }
+
+        $leagueAdapter = new AwsS3V3Adapter($client, $config['bucket']);
 
         return new Adapters\AwsS3(
             $leagueAdapter,

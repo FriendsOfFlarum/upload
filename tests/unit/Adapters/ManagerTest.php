@@ -12,17 +12,23 @@
 
 namespace FoF\Upload\Tests\unit\Adapters;
 
+use Aws\CommandInterface;
+use Aws\Result;
 use Flarum\Foundation\Paths;
 use Flarum\Foundation\ValidationException;
 use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Upload\Adapters\Manager;
 use FoF\Upload\Driver\Config;
+use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
+use GuzzleHttp\Promise\Create;
 use Illuminate\Contracts\Events\Dispatcher;
 use Mockery as m;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 
 class ManagerTest extends TestCase
 {
@@ -238,5 +244,59 @@ class ManagerTest extends TestCase
         $adapter = $this->manager->instantiate('blomstra');
 
         $this->assertSame('blomstra', $adapter->adapterKey);
+    }
+
+    /**
+     * @return array<string, array{?string, int, string, ?string}>
+     */
+    public static function s3Acls(): array
+    {
+        $multipart = 17 * 1024 * 1024;
+
+        return [
+            'no ACL'                  => [null, 10, 'PutObject', null],
+            'no ACL, multipart'       => [null, $multipart, 'CreateMultipartUpload', null],
+            'explicit ACL'            => ['private', 10, 'PutObject', 'private'],
+            'explicit ACL, multipart' => ['public-read', $multipart, 'CreateMultipartUpload', 'public-read'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('s3Acls')]
+    public function s3_uploads_send_an_acl_only_when_one_is_configured(?string $acl, int $size, string $command, ?string $expected)
+    {
+        $this->events->shouldReceive('dispatch')->once();
+        $this->events->shouldReceive('until')->once()->andReturn(null);
+        $this->config->shouldReceive('getS3Config')->andReturn([
+            'region'                  => 'us-east-1',
+            'endpoint'                => null,
+            'use_path_style_endpoint' => null,
+            'credentials'             => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'bucket'                  => 'test-bucket',
+            'acl'                     => $acl,
+        ]);
+        $this->config->shouldReceive('getS3Acl')->andReturn($acl);
+        $this->config->shouldReceive('getS3CustomUrl')->andReturn('https://cdn.example.com');
+
+        $adapter = $this->manager->instantiate('aws-s3');
+
+        $league = (new \ReflectionProperty($adapter, 'adapter'))->getValue($adapter);
+        $client = (new \ReflectionProperty($league, 'client'))->getValue($league);
+
+        // Replaces only the transport, so the requests are the ones S3 would get.
+        $requests = [];
+        $client->getHandlerList()->setHandler(function (CommandInterface $command, RequestInterface $request) use (&$requests) {
+            $requests[$command->getName()] = $request;
+
+            return Create::promiseFor(new Result(['UploadId' => 'id', 'ETag' => 'etag']));
+        });
+
+        $file = new File();
+        $file->base_name = 'file.txt';
+
+        $this->assertSame($file, $adapter->upload($file, null, str_repeat('x', $size)));
+        $this->assertArrayHasKey($command, $requests);
+        $this->assertSame($expected !== null, $requests[$command]->hasHeader('x-amz-acl'));
+        $this->assertSame((string) $expected, $requests[$command]->getHeaderLine('x-amz-acl'));
     }
 }

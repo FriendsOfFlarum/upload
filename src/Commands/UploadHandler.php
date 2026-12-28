@@ -28,6 +28,7 @@ use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Psr\Http\Message\UploadedFileInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class UploadHandler
@@ -76,10 +77,10 @@ class UploadHandler
 
                 $mimeConfiguration = $this->util->getMimeConfiguration($mime);
 
-                $mimePermSlug = Arr::get($mimeConfiguration, 'permission_slug');
-                if ($mimePermSlug) {
+                $mimePermission = $this->util->getPermissionForMimeConfiguration($mimeConfiguration);
+                if ($mimePermission !== null) {
                     try {
-                        $command->actor->assertCan('fof-upload.upload-mime.'.$mimePermSlug);
+                        $command->actor->assertCan($mimePermission);
                     } catch (PermissionDeniedException) {
                         throw new ValidationException([
                             'upload' => $this->translator->trans('fof-upload.api.upload_errors.mime_permission_denied'),
@@ -94,14 +95,13 @@ class UploadHandler
                     new Events\Adapter\Identified($command->actor, $upload, $adapter)
                 );
 
-                if (!$privateShared) {
-                    if (!$adapter) {
-                        throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.forbidden_type')]);
-                    }
+                if (!$adapter) {
+                    throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.forbidden_type')]);
+                }
 
-                    if (!$adapter->forMime($mime)) {
-                        throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.unsupported_type', ['mime' => $mime])]);
-                    }
+                // Private files are kept on a disk of their own, whatever the adapter supports.
+                if (!$privateShared && !$adapter->forMime($mime)) {
+                    throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.unsupported_type', ['mime' => $mime])]);
                 }
 
                 $file = $this->files->createFileFromUpload(
@@ -139,6 +139,9 @@ class UploadHandler
                         ]);
 
                         $response = $file;
+                    } else {
+                        // The disk returns false without saying why.
+                        resolve(LoggerInterface::class)->error("[FoF Upload] Could not write $file->path to private storage.");
                     }
                 } else {
                     $response = $adapter->upload(

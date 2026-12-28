@@ -13,28 +13,42 @@
 namespace FoF\Upload\Processors;
 
 use Flarum\Foundation\ValidationException;
+use Flarum\Image\ImageResolution;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\Upload\Contracts\Processable;
 use FoF\Upload\File;
 use FoF\Upload\Helpers\Util;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Intervention\Image\Decoders\BinaryImageDecoder;
+use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
+use Intervention\Image\Drivers\Imagick\Modifiers\StripMetaModifier;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Throwable;
-use ValueError;
 
 class ImageProcessor implements Processable
 {
     public const PROCESSED_TYPES = ['image/jpeg', 'image/png', 'image/gif'];
 
+    /** Not a round million: a "64 MP" camera takes photos of 9248 x 6936, 64.1 million pixels. */
+    protected const PIXELS_PER_MEGAPIXEL = 1024 * 1024;
+
     protected \Illuminate\Contracts\Filesystem\Filesystem $assetsDir;
+
+    /** @var array{path: string, contents: string}|null */
+    private ?array $watermarkFile = null;
 
     public function __construct(
         protected SettingsRepositoryInterface $settings,
         protected ImageManager $imageManager,
-        Factory $factory
+        Factory $factory,
+        protected LoggerInterface $logger,
+        protected TranslatorInterface $translator
     ) {
         $this->assetsDir = $factory->disk('flarum-assets');
     }
@@ -45,12 +59,35 @@ class ImageProcessor implements Processable
             return;
         }
 
+        $contents = (string) @file_get_contents($upload->getRealPath());
+
+        $this->assertAllowedSize($contents, $mimeType);
+
+        if ($mimeType !== 'image/gif') {
+            unset($contents);
+        } elseif (!$this->canDecodeGif($contents)) {
+            $this->keepGifAsUploaded($file, $contents, 'It is too large to decode safely.');
+
+            return;
+        }
+
         try {
             $image = $this->imageManager->read($upload->getRealPath());
-        } catch (RuntimeException|ValueError $e) {
-            // A ValueError is how intervention/gif rejects values it doesn't
-            // know, such as a frame disposal method GIF89a reserves (#528).
-            throw new ValidationException(['upload' => 'Corrupted image']);
+        } catch (Throwable $e) {
+            if (isset($contents)) {
+                // intervention/gif, which the GD driver uses, fails on GIFs that every
+                // browser plays, often with a PHP error: ones with a reserved disposal
+                // method (#528) or without graphic control blocks, for example.
+                $this->keepGifAsUploaded($file, $contents, 'It could not be decoded.', $e);
+
+                return;
+            }
+
+            if ($e instanceof RuntimeException) {
+                throw new ValidationException(['upload' => 'Corrupted image']);
+            }
+
+            throw $e;
         }
 
         if ($this->settings->get('fof-upload.mustResize')) {
@@ -63,6 +100,7 @@ class ImageProcessor implements Processable
         }
 
         $image->orient();
+        $this->stripMetadata($image, $mimeType);
 
         $encoded = match ($mimeType) {
             'image/jpeg' => $image->toJpeg(quality: 90),
@@ -89,6 +127,196 @@ class ImageProcessor implements Processable
         @file_put_contents($upload->getRealPath(), $encoded->toString());
     }
 
+    protected function assertAllowedSize(string $contents, string $mimeType): void
+    {
+        [$width, $height] = $this->imageSize($contents);
+        $pixels = $this->pixelsToDecode($contents, $mimeType);
+
+        if ($pixels === null) {
+            throw new ValidationException(['upload' => 'Corrupted image']);
+        }
+
+        if ($width * $height > $this->getMaxPixels()) {
+            throw new ValidationException([
+                'upload' => $this->translator->trans('fof-upload.api.upload_errors.too_many_pixels', [
+                    'width'  => $width,
+                    'height' => $height,
+                    'max'    => $this->getMaxMegapixels(),
+                ]),
+            ]);
+        }
+
+        // The width and height in the header would look small enough.
+        if ($pixels > $this->getMaxPixels()) {
+            throw new ValidationException([
+                'upload' => $this->translator->trans('fof-upload.api.upload_errors.too_many_decoded_pixels', [
+                    'max' => $this->getMaxMegapixels(),
+                ]),
+            ]);
+        }
+    }
+
+    /**
+     * Whether an image is small enough to decode. A decoded image takes memory for
+     * every pixel, however small the file is, and running out of it can't be caught.
+     */
+    public function canDecode(string $contents, string $mimeType): bool
+    {
+        $pixels = $this->pixelsToDecode($contents, $mimeType);
+
+        if ($pixels === null || $pixels > $this->getMaxPixels()) {
+            return false;
+        }
+
+        return $mimeType !== 'image/gif' || $this->canDecodeGif($contents);
+    }
+
+    /**
+     * How many pixels one frame of an image counts as, which can be more than its
+     * header says: Imagick draws a PNG on the canvas it was cropped from.
+     *
+     * @return int|float|null Null when the size can't be told.
+     */
+    public function pixelsToDecode(string $contents, string $mimeType): int|float|null
+    {
+        // Core counts a GIF over all of its frames: canDecodeGif() has a limit for that.
+        if ($mimeType !== 'image/gif') {
+            return ImageResolution::of($contents)?->pixels;
+        }
+
+        [$width, $height] = $this->imageSize($contents);
+
+        return $width * $height ?: null;
+    }
+
+    protected function getMaxPixels(): float
+    {
+        return $this->getMaxMegapixels() * self::PIXELS_PER_MEGAPIXEL;
+    }
+
+    protected function getMaxMegapixels(): float
+    {
+        $max = (float) $this->settings->get('fof-upload.maxImageMegapixels');
+
+        return $max > 0 ? $max : Util::DEFAULT_MAX_IMAGE_MEGAPIXELS;
+    }
+
+    /**
+     * Whether a GIF is small enough to decode. Every frame of an animation
+     * becomes a full bitmap, so a file of 1 MB can need gigabytes. The PHP worker
+     * is then killed, which nothing can catch.
+     */
+    public function canDecodeGif(string $contents): bool
+    {
+        $resolution = ImageResolution::of($contents);
+
+        if ($resolution === null) {
+            return false;
+        }
+
+        [$width, $height] = $this->imageSize($contents);
+
+        // Not $resolution->frames: decoders can disagree on how many there are, and
+        // it's the count of the reading with the most pixels, not the most frames.
+        $isStill = $resolution->pixels === $width * $height;
+
+        return $isStill || $resolution->pixels <= $this->getMaxAnimationPixels();
+    }
+
+    /**
+     * The size in the header of an image, zeros when it has none.
+     *
+     * @return array{int, int}
+     */
+    public function imageSize(string $contents): array
+    {
+        $size = @getimagesizefromstring($contents);
+
+        return $size ? [$size[0], $size[1]] : [0, 0];
+    }
+
+    /**
+     * Over all frames. At most core's limit for its own images: decoding holds
+     * two copies at once, about 200 MB with GD and 400 MB with Imagick.
+     */
+    protected function getMaxAnimationPixels(): int|float
+    {
+        return min(24_000_000, $this->getMaxPixels());
+    }
+
+    /**
+     * Without a thumbnail, posts show the original, still animated.
+     */
+    protected function keepGifAsUploaded(File $file, string $contents, string $reason, ?Throwable $exception = null): void
+    {
+        [$width, $height] = $this->imageSize($contents);
+
+        if ($width === 0 || $height === 0 || !$this->isCompleteGif($contents)) {
+            throw new ValidationException(['upload' => 'Corrupted image']);
+        }
+
+        $file->image_width = $width;
+        $file->image_height = $height;
+
+        $this->logger->info("[FoF Upload] GIF stored as uploaded, without resizing or a thumbnail. $reason", [
+            'width'     => $width,
+            'height'    => $height,
+            'exception' => $exception,
+        ]);
+    }
+
+    /**
+     * Whether a GIF is made of whole blocks up to its trailer, with data in every
+     * frame. intervention/gif's decoder keeps an object for every block, which
+     * takes up to 50 times the size of the file.
+     */
+    protected function isCompleteGif(string $gif): bool
+    {
+        $position = 13 + $this->gifColorTableLength($gif, 10);
+        $hasFrames = false;
+
+        while (true) {
+            switch ($gif[$position] ?? null) {
+                case '!':
+                    $position = $this->afterGifSubBlocks($gif, $position + 2);
+                    break;
+
+                case ',':
+                    $data = $position + 11 + $this->gifColorTableLength($gif, $position + 9);
+                    $position = $this->afterGifSubBlocks($gif, $data);
+
+                    if ($position === $data + 1) {
+                        return false;
+                    }
+
+                    $hasFrames = true;
+                    break;
+
+                case ';':
+                    return $hasFrames;
+
+                default:
+                    return false;
+            }
+        }
+    }
+
+    protected function gifColorTableLength(string $gif, int $flagsPosition): int
+    {
+        $flags = ord($gif[$flagsPosition] ?? "\0");
+
+        return $flags & 0x80 ? 3 * (2 << ($flags & 0x07)) : 0;
+    }
+
+    protected function afterGifSubBlocks(string $gif, int $position): int
+    {
+        while (($size = ord($gif[$position] ?? "\0")) > 0) {
+            $position += $size + 1;
+        }
+
+        return $position + 1;
+    }
+
     /**
      * Prepare a thumbnail for a stored image that is about to be written to an
      * adapter again, such as a shared image made public. Unreadable contents
@@ -100,8 +328,12 @@ class ImageProcessor implements Processable
             return;
         }
 
+        if (!$this->canDecode($contents, $file->type)) {
+            return;
+        }
+
         try {
-            $image = $this->imageManager->read($contents);
+            $image = $this->imageManager->read($contents, BinaryImageDecoder::class);
         } catch (Throwable) {
             // Broad on purpose: the decoders also throw ValueError (#528), and
             // an optional thumbnail must never stop the file being stored.
@@ -121,6 +353,7 @@ class ImageProcessor implements Processable
             $maxWidth = max(1, (int) $this->settings->get('fof-upload.thumbnailMaxWidth'));
             $thumb = clone $image;
             $thumb->scaleDown(width: $maxWidth);
+            $this->stripMetadata($thumb, $mimeType);
 
             // Store the thumbnail's own dimensions so the rendered <img> reserves the
             // correct layout space for the thumbnail it actually loads, rather than the
@@ -150,27 +383,102 @@ class ImageProcessor implements Processable
         }
     }
 
+    /**
+     * Photos can hold the coordinates they were taken at. GD never keeps any metadata.
+     */
+    public function stripMetadata(ImageInterface $image, string $mimeType): void
+    {
+        if (!$image->driver() instanceof ImagickDriver || !in_array($mimeType, ['image/jpeg', 'image/png'], true)) {
+            return;
+        }
+
+        $imagick = $image->core()->native();
+
+        try {
+            $image->modify(new StripMetaModifier());
+        } catch (Throwable $e) {
+            // A broken colour profile can't be put back, but by then the metadata is gone.
+            if ($imagick->getImageProfiles('*', false) !== []) {
+                throw $e;
+            }
+        }
+
+        // ImageMagick keeps what it read from the EXIF data as properties, and writes those to PNGs as text.
+        foreach ($imagick->getImageProperties('*', false) as $property) {
+            // How the colours of a JPEG are subsampled, which its encoder goes by.
+            if (!str_starts_with($property, 'jpeg:')) {
+                $imagick->deleteImageProperty($property);
+            }
+        }
+
+        // Stripping leaves the colour profile out of PNGs, although the modifier has put it back.
+        $imagick->deleteImageArtifact('png:exclude-chunk');
+    }
+
     protected function resize(ImageInterface $image): void
     {
-        $maxSize = $this->settings->get('fof-upload.resizeMaxWidth', Util::DEFAULT_MAX_IMAGE_WIDTH);
+        $maxSize = (int) $this->settings->get('fof-upload.resizeMaxWidth', Util::DEFAULT_MAX_IMAGE_WIDTH);
+
+        // The image library throws on these, which would refuse every upload.
+        if ($maxSize < 1) {
+            return;
+        }
+
         $image->scaleDown(width: $maxSize, height: $maxSize);
     }
 
     protected function watermark(ImageInterface $image): void
     {
         $watermarkPath = $this->settings->get('fof-watermark_path');
-        if ($watermarkPath && $this->assetsDir->exists($watermarkPath)) {
-            $fullPath = $this->assetsDir->path($watermarkPath);
-            $position = $this->settings->get('fof-upload.watermarkPosition', 'bottom-right');
-            $opacity = max(0, min(100, (int) $this->settings->get('fof-upload.watermarkOpacity', 100)));
-            $sizePercent = max(1, min(100, (int) $this->settings->get('fof-upload.watermarkSizePercent', 25)));
-            $padding = max(0, (int) $this->settings->get('fof-upload.watermarkPadding', 10));
-
-            $targetWidth = (int) round($image->width() * $sizePercent / 100);
-            $watermark = $this->imageManager->read($fullPath);
-            $watermark->scale(width: $targetWidth);
-
-            $image->place($watermark, $position, $padding, $padding, $opacity);
+        if (!$watermarkPath) {
+            return;
         }
+
+        try {
+            $contents = $this->watermarkContents($watermarkPath);
+
+            // Bytes only: the default decoders would also accept the contents as a local file path.
+            $watermark = $this->imageManager->read($contents, BinaryImageDecoder::class);
+        } catch (Throwable $e) {
+            // A broken watermark must not fail every image upload.
+            $this->logger->warning('[FoF Upload] Watermark skipped: it could not be read or decoded.', [
+                'path'      => $watermarkPath,
+                'exception' => $e,
+            ]);
+
+            return;
+        }
+
+        $position = $this->settings->get('fof-upload.watermarkPosition', 'bottom-right');
+        $opacity = max(0, min(100, (int) $this->settings->get('fof-upload.watermarkOpacity', 100)));
+        $sizePercent = max(1, min(100, (int) $this->settings->get('fof-upload.watermarkSizePercent', 25)));
+        $padding = max(0, (int) $this->settings->get('fof-upload.watermarkPadding', 10));
+
+        // Intervention rejects a width of 0, which rounding gives on very narrow images.
+        $watermark->scale(width: max(1, (int) round($image->width() * $sizePercent / 100)));
+
+        $image->place($watermark, $position, $padding, $padding, $opacity);
+    }
+
+    /**
+     * Kept for the other images of the same upload, as a remote disk downloads
+     * it each time. A new watermark always gets a new path.
+     */
+    private function watermarkContents(string $path): string
+    {
+        if ($this->watermarkFile === null || $this->watermarkFile['path'] !== $path) {
+            // The contents, not path(): on a remote disk such as S3, path() is the object key, not a local file.
+            // Laravel's get() returns null when a read fails, hiding the reason; its driver throws it.
+            $contents = $this->assetsDir instanceof FilesystemAdapter
+                ? $this->assetsDir->getDriver()->read($path)
+                : $this->assetsDir->get($path);
+
+            $this->watermarkFile = [
+                'path'     => $path,
+                'contents' => $contents ?? throw new RuntimeException('The watermark file is missing or unreadable.'),
+            ];
+        }
+
+        return $this->watermarkFile['contents'];
     }
 }
