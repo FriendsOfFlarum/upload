@@ -59,16 +59,16 @@ class ImageProcessor implements Processable
             return;
         }
 
-        $this->assertAllowedSize(@getimagesize($upload->getRealPath()));
+        $contents = (string) @file_get_contents($upload->getRealPath());
 
-        if ($mimeType === 'image/gif') {
-            $contents = (string) @file_get_contents($upload->getRealPath());
+        $this->assertAllowedSize($contents, $mimeType);
 
-            if (!$this->canDecodeGif($contents)) {
-                $this->keepGifAsUploaded($file, $contents, 'It is too large to decode safely.');
+        if ($mimeType !== 'image/gif') {
+            unset($contents);
+        } elseif (!$this->canDecodeGif($contents)) {
+            $this->keepGifAsUploaded($file, $contents, 'It is too large to decode safely.');
 
-                return;
-            }
+            return;
         }
 
         try {
@@ -127,23 +127,30 @@ class ImageProcessor implements Processable
         @file_put_contents($upload->getRealPath(), $encoded->toString());
     }
 
-    /**
-     * @param array<int|string, mixed>|false $size From getimagesize().
-     */
-    protected function assertAllowedSize(array|false $size): void
+    protected function assertAllowedSize(string $contents, string $mimeType): void
     {
-        [$width, $height] = $size ? [(int) $size[0], (int) $size[1]] : [0, 0];
+        [$width, $height] = $this->imageSize($contents);
+        $pixels = $this->pixelsToDecode($contents, $mimeType);
 
-        if ($width === 0 || $height === 0) {
+        if ($pixels === null) {
             throw new ValidationException(['upload' => 'Corrupted image']);
         }
 
-        if ($this->hasTooManyPixels($width, $height)) {
+        if ($width * $height > $this->getMaxPixels()) {
             throw new ValidationException([
                 'upload' => $this->translator->trans('fof-upload.api.upload_errors.too_many_pixels', [
                     'width'  => $width,
                     'height' => $height,
                     'max'    => $this->getMaxMegapixels(),
+                ]),
+            ]);
+        }
+
+        // The width and height in the header would look small enough.
+        if ($pixels > $this->getMaxPixels()) {
+            throw new ValidationException([
+                'upload' => $this->translator->trans('fof-upload.api.upload_errors.too_many_decoded_pixels', [
+                    'max' => $this->getMaxMegapixels(),
                 ]),
             ]);
         }
@@ -155,18 +162,31 @@ class ImageProcessor implements Processable
      */
     public function canDecode(string $contents, string $mimeType): bool
     {
-        [$width, $height] = $this->imageSize($contents);
+        $pixels = $this->pixelsToDecode($contents, $mimeType);
 
-        if ($width === 0 || $height === 0 || $this->hasTooManyPixels($width, $height)) {
+        if ($pixels === null || $pixels > $this->getMaxPixels()) {
             return false;
         }
 
         return $mimeType !== 'image/gif' || $this->canDecodeGif($contents);
     }
 
-    protected function hasTooManyPixels(int $width, int $height): bool
+    /**
+     * How many pixels one frame of an image counts as, which can be more than its
+     * header says: Imagick draws a PNG on the canvas it was cropped from.
+     *
+     * @return int|float|null Null when the size can't be told.
+     */
+    public function pixelsToDecode(string $contents, string $mimeType): int|float|null
     {
-        return $width * $height > $this->getMaxPixels();
+        // Core counts a GIF over all of its frames: canDecodeGif() has a limit for that.
+        if ($mimeType !== 'image/gif') {
+            return ImageResolution::of($contents)?->pixels;
+        }
+
+        [$width, $height] = $this->imageSize($contents);
+
+        return $width * $height ?: null;
     }
 
     protected function getMaxPixels(): float

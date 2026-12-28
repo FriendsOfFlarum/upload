@@ -312,6 +312,7 @@ fof-upload:
       upload_blocked_by_php_extension: A php extension blocked the upload.
       no_files_made_it_to_upload: Please upload files no larger than {max} kb.
       too_many_pixels: "This image has too many pixels ({width} × {height}). Images can have up to {max} megapixels."
+      too_many_decoded_pixels: "This image has too many pixels. Images can have up to {max} megapixels."
       storage_failed: The file could not be saved to storage. Please try again, and contact an administrator if it keeps happening.
   lib:
     upload-shared-file-modal:

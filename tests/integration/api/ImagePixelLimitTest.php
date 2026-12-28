@@ -43,9 +43,9 @@ class ImagePixelLimitTest extends EnhancedTestCase
         parent::tearDown();
     }
 
-    private function upload(int $width, int $height): ResponseInterface
+    private function upload(string $contents): ResponseInterface
     {
-        file_put_contents($this->path, $this->pngHeader($width, $height));
+        file_put_contents($this->path, $contents);
 
         return $this->send($this->request('POST', '/api/fof/upload', [
             'authenticatedAs' => 1,
@@ -56,7 +56,7 @@ class ImagePixelLimitTest extends EnhancedTestCase
     #[Test]
     public function an_image_over_the_default_limit_is_refused_with_the_reason(): void
     {
-        $response = $this->upload(12000, 9000);
+        $response = $this->upload($this->pngHeader(12000, 9000));
 
         $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
         $this->assertSame(
@@ -67,11 +67,23 @@ class ImagePixelLimitTest extends EnhancedTestCase
     }
 
     #[Test]
+    public function an_image_with_a_canvas_over_the_limit_is_refused_with_the_reason(): void
+    {
+        $response = $this->upload($this->pngWithCanvas(200, 100, 12000, 9000));
+
+        $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(
+            'This image has too many pixels. Images can have up to 64 megapixels.',
+            json_decode((string) $response->getBody(), true)['errors'][0]['detail']
+        );
+    }
+
+    #[Test]
     public function the_limit_can_be_changed(): void
     {
         $this->setting('fof-upload.maxImageMegapixels', '2');
 
-        $response = $this->upload(2000, 2000);
+        $response = $this->upload($this->pngHeader(2000, 2000));
 
         $this->assertStringContainsString('up to 2 megapixels', json_decode((string) $response->getBody(), true)['errors'][0]['detail']);
     }

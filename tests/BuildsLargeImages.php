@@ -25,6 +25,26 @@ trait BuildsLargeImages
         return "\x89PNG\r\n\x1a\n".pack('N', 13).$header.pack('N', crc32($header));
     }
 
+    /**
+     * As ImageMagick writes a cropped PNG: with the size of the canvas it was cut from.
+     */
+    protected function pngWithCanvas(int $width, int $height, int $canvasWidth, int $canvasHeight): string
+    {
+        $canvas = 'caNv'.pack('N4', $canvasWidth, $canvasHeight, 0, 0);
+
+        return $this->pngHeader($width, $height).pack('N', 16).$canvas.pack('N', crc32($canvas));
+    }
+
+    /**
+     * As Xcode writes the PNGs of an iOS app: with a chunk of its own before the header.
+     */
+    protected function iosPng(int $width, int $height): string
+    {
+        $chunk = "CgBI\x50\x00\x20\x02";
+
+        return substr_replace($this->pngHeader($width, $height), pack('N', 4).$chunk.pack('N', crc32($chunk)), 8, 0);
+    }
+
     protected function jpegHeader(int $width, int $height): string
     {
         return "\xff\xd8"

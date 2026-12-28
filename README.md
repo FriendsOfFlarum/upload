@@ -135,6 +135,8 @@ JPEG, PNG and GIF uploads are decoded to resize and watermark them, record their
 |---|---|---|
 | **Maximum megapixels per image** | `64` | Enough for photos from 64 MP cameras (9248 × 6936). Raise it to accept larger ones if PHP and the server have the memory, or lower it if large photos make uploads run out of memory. Left empty, the default applies. |
 
+A PNG that ImageMagick cropped can still hold the size of the canvas it was cut from. It counts at that size, with either image driver. Saving it with `+repage` removes the canvas.
+
 A limit below 24 also lowers what counts as a [large animation](#image-dimensions--layout-shift-prevention).
 
 Images already stored are kept. The [backfill commands](#backfillthumbnailscommand) skip the ones over the limit, so raise it for the run to include them if the server has the memory.

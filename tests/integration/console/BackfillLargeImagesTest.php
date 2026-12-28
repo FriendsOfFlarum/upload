@@ -39,6 +39,8 @@ class BackfillLargeImagesTest extends ConsoleTestCase
             'fof_upload_files' => [
                 $this->row(1, 'large'),
                 $this->row(2, 'large-with-thumbnail', 'http://localhost/assets/files/large-thumb.webp'),
+                $this->row(3, 'large-canvas'),
+                $this->row(4, 'ios'),
             ],
         ]);
     }
@@ -79,6 +81,8 @@ class BackfillLargeImagesTest extends ConsoleTestCase
         @mkdir($this->directory(), 0777, true);
         file_put_contents($this->directory().'/large.png', $this->pngHeader(12000, 9000));
         file_put_contents($this->directory().'/large-with-thumbnail.png', $this->pngHeader(12000, 9000));
+        file_put_contents($this->directory().'/large-canvas.png', $this->pngWithCanvas(200, 100, 12000, 9000));
+        file_put_contents($this->directory().'/ios.png', $this->iosPng(200, 100));
 
         return $this->runCommand(['command' => "fof:upload:backfill-$what"]);
     }
@@ -89,8 +93,11 @@ class BackfillLargeImagesTest extends ConsoleTestCase
         $output = $this->backfill('dimensions');
 
         $this->assertNull(File::find(1)->image_width);
+        $this->assertNull(File::find(3)->image_width);
+        $this->assertMatchesRegularExpression('/Skipped ios\.png .*no size/', $output);
+        $this->assertMatchesRegularExpression('/Skipped large-canvas\.png .*too large to decode/', $output);
         $this->assertMatchesRegularExpression('/Skipped large\.png .*too large to decode/', $output);
-        $this->assertStringContainsString('Updated: 0, Skipped: 2', $output);
+        $this->assertStringContainsString('Updated: 0, Skipped: 4', $output);
     }
 
     #[Test]
@@ -100,7 +107,9 @@ class BackfillLargeImagesTest extends ConsoleTestCase
 
         $this->assertNull(File::find(1)->thumbnail_url);
         $this->assertNull(File::find(2)->thumbnail_width);
+        $this->assertMatchesRegularExpression('/Skipped ios\.png .*no size/', $output);
+        $this->assertMatchesRegularExpression('/Skipped large-canvas\.png .*too large to decode/', $output);
         $this->assertMatchesRegularExpression('/Skipped large\.png .*too large to decode/', $output);
-        $this->assertStringContainsString('Skipped: 2', $output);
+        $this->assertStringContainsString('Skipped: 4', $output);
     }
 }
