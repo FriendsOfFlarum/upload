@@ -1,5 +1,5 @@
 import app from 'flarum/forum/app';
-import { extend } from 'flarum/common/extend';
+import { extend, override } from 'flarum/common/extend';
 import UploadButton from './components/UploadButton';
 import DragAndDrop from './components/DragAndDrop';
 import PasteClipboard from './components/PasteClipboard';
@@ -7,6 +7,8 @@ import Uploader from './handler/Uploader';
 import FileManagerButton from './components/FileManagerButton';
 import { insertWithDisplayNames } from './utils/applyDisplayName';
 import type File from '../common/models/File';
+import type { IButtonAttrs } from 'flarum/common/components/Button';
+import type Mithril from 'mithril';
 
 import TextEditor from 'flarum/common/components/TextEditor';
 
@@ -15,8 +17,17 @@ export default function addUploadButton(): void {
     this.uploader = new Uploader();
   });
 
+  // Ctrl/Cmd+Enter submits without the button, so disabling the button is not enough.
+  override(TextEditor.prototype, 'onsubmit', function (this: any, original) {
+    if (!this.uploader.uploading) original();
+  });
+
   extend(TextEditor.prototype, 'controlItems', function (this: any, items) {
     if (!app.forum.attribute('fof-upload.canUpload')) return;
+
+    if (this.uploader.uploading && items.has('submit')) {
+      (items.get('submit') as Mithril.Vnode<IButtonAttrs>).attrs.disabled = true;
+    }
 
     const composerButtonVisiblity = app.forum.attribute('fof-upload.composerButtonVisiblity');
 
@@ -60,6 +71,9 @@ export default function addUploadButton(): void {
       if (!pending.length) return;
 
       const files = pending.splice(0, pending.length);
+
+      // The composer was closed during the upload. The files stay available in the media manager.
+      if (!this.element.isConnected) return;
 
       const insert = (bbcode: string) => {
         this.attrs.composer.editor!.insertAtCursor(bbcode + '\n', false);

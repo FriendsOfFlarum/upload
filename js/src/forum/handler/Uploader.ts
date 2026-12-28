@@ -26,8 +26,12 @@ export default class Uploader {
     uploaded: [],
   };
 
-  uploading = false;
+  private running = 0;
   fileState?: FileListState;
+
+  get uploading(): boolean {
+    return this.running > 0;
+  }
 
   setState(fileState: FileListState): void {
     this.fileState = fileState;
@@ -42,7 +46,7 @@ export default class Uploader {
   }
 
   upload(files: FileList | NativeFile[], addBBcode = true): Promise<void> {
-    this.uploading = true;
+    this.running++;
     this.dispatch('uploading', files);
     m.redraw();
 
@@ -59,11 +63,12 @@ export default class Uploader {
         serialize: (raw: FormData) => raw,
         body,
       })
+      .finally(() => {
+        this.running--;
+        m.redraw();
+      })
       .then((result: unknown) => this.uploaded(result as ApiUploadResponse, addBBcode))
       .catch((error: { response?: { errors?: Array<{ code?: string; detail?: string }> } }) => {
-        this.uploading = false;
-        m.redraw();
-
         const e = error.response?.errors?.[0];
         if (!e?.code?.includes('fof-upload')) {
           throw error;
@@ -75,8 +80,6 @@ export default class Uploader {
   }
 
   private uploaded(result: ApiUploadResponse, addBBcode = false): void {
-    this.uploading = false;
-
     result.data.forEach((file) => {
       const fileObj = app.store.pushObject(file) as File;
       this.fileState?.addToList(fileObj);
