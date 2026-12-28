@@ -118,6 +118,7 @@ export default class UploadSharedFileModal extends FormModal<CustomAttrs> {
         <div className="UploadSharedFileModal-submit App-primaryControl">
           <Button
             className="Button Button--primary"
+            icon="fas fa-upload"
             loading={this.loading}
             onclick={this.upload.bind(this)}
             disabled={!this.files.length || this.loading}
@@ -129,35 +130,44 @@ export default class UploadSharedFileModal extends FormModal<CustomAttrs> {
     );
   }
 
+  /**
+   * One request per file: the files before a refused one would already be stored,
+   * and uploaded again by a retry. Only the refused ones stay in the list.
+   */
   async upload() {
     this.loading = true;
+    this.alertAttrs = null;
     m.redraw();
 
+    for (const file of [...this.files]) {
+      const results = await this.uploadFile(file).catch(() => null);
+
+      if (results) {
+        this.files = this.files.filter((f) => f !== file);
+        this.attrs.onUploadComplete(app.store.pushPayload(results) as unknown as File | File[]);
+      }
+    }
+
+    if (!this.files.length) this.hide();
+
+    this.loaded();
+  }
+
+  uploadFile(file: NativeFile): Promise<ApiPayloadPlural> {
     const formData = new FormData();
 
-    // Append each file to the form data
-    this.files.forEach((file) => {
-      formData.append('files[]', file);
-    });
+    formData.append('files[]', file);
 
     (Object.keys(this.options) as (keyof UploadOptions)[]).forEach((key) => {
       formData.append(`options[${key}]`, String(this.options[key]));
     });
 
-    const results = await app.request<ApiPayloadPlural>({
+    return app.request<ApiPayloadPlural>({
       method: 'POST',
       url: app.forum.attribute('apiUrl') + '/fof/upload',
       serialize: (raw: FormData) => raw, // Prevent mithril from trying to serialize FormData
       body: formData,
+      errorHandler: this.onerror.bind(this),
     });
-
-    const uploadedFiles = app.store.pushPayload(results) as unknown as File | File[];
-
-    this.attrs.onUploadComplete(uploadedFiles);
-    this.files = [];
-    this.hide();
-
-    this.loading = false;
-    m.redraw();
   }
 }

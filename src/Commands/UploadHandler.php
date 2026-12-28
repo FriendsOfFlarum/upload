@@ -95,14 +95,13 @@ class UploadHandler
                     new Events\Adapter\Identified($command->actor, $upload, $adapter)
                 );
 
-                if (!$privateShared) {
-                    if (!$adapter) {
-                        throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.forbidden_type')]);
-                    }
+                if (!$adapter) {
+                    throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.forbidden_type')]);
+                }
 
-                    if (!$adapter->forMime($mime)) {
-                        throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.unsupported_type', ['mime' => $mime])]);
-                    }
+                // Private files are kept on a disk of their own, whatever the adapter supports.
+                if (!$privateShared && !$adapter->forMime($mime)) {
+                    throw new ValidationException(['upload' => $this->translator->trans('fof-upload.api.upload_errors.unsupported_type', ['mime' => $mime])]);
                 }
 
                 $file = $this->files->createFileFromUpload(
