@@ -154,6 +154,7 @@ class BackfillThumbnailsCommand extends Command
                     }
 
                     $mimeType = $file->type;
+                    $processor->stripMetadata($thumb, $mimeType);
 
                     $thumbEncoded = $useWebp
                         ? $thumb->toWebp(quality: $quality)

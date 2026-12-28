@@ -21,6 +21,8 @@ use FoF\Upload\Helpers\Util;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Intervention\Image\Decoders\BinaryImageDecoder;
+use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
+use Intervention\Image\Drivers\Imagick\Modifiers\StripMetaModifier;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Log\LoggerInterface;
@@ -98,6 +100,7 @@ class ImageProcessor implements Processable
         }
 
         $image->orient();
+        $this->stripMetadata($image, $mimeType);
 
         $encoded = match ($mimeType) {
             'image/jpeg' => $image->toJpeg(quality: 90),
@@ -330,6 +333,7 @@ class ImageProcessor implements Processable
             $maxWidth = max(1, (int) $this->settings->get('fof-upload.thumbnailMaxWidth'));
             $thumb = clone $image;
             $thumb->scaleDown(width: $maxWidth);
+            $this->stripMetadata($thumb, $mimeType);
 
             // Store the thumbnail's own dimensions so the rendered <img> reserves the
             // correct layout space for the thumbnail it actually loads, rather than the
@@ -357,6 +361,38 @@ class ImageProcessor implements Processable
                 default      => 'png',
             };
         }
+    }
+
+    /**
+     * Photos can hold the coordinates they were taken at. GD never keeps any metadata.
+     */
+    public function stripMetadata(ImageInterface $image, string $mimeType): void
+    {
+        if (!$image->driver() instanceof ImagickDriver || !in_array($mimeType, ['image/jpeg', 'image/png'], true)) {
+            return;
+        }
+
+        $imagick = $image->core()->native();
+
+        try {
+            $image->modify(new StripMetaModifier());
+        } catch (Throwable $e) {
+            // A broken colour profile can't be put back, but by then the metadata is gone.
+            if ($imagick->getImageProfiles('*', false) !== []) {
+                throw $e;
+            }
+        }
+
+        // ImageMagick keeps what it read from the EXIF data as properties, and writes those to PNGs as text.
+        foreach ($imagick->getImageProperties('*', false) as $property) {
+            // How the colours of a JPEG are subsampled, which its encoder goes by.
+            if (!str_starts_with($property, 'jpeg:')) {
+                $imagick->deleteImageProperty($property);
+            }
+        }
+
+        // Stripping leaves the colour profile out of PNGs, although the modifier has put it back.
+        $imagick->deleteImageArtifact('png:exclude-chunk');
     }
 
     protected function resize(ImageInterface $image): void
