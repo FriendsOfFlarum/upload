@@ -10,7 +10,7 @@ import extractText from 'flarum/common/utils/extractText';
 import type Stream from 'flarum/common/utils/Stream';
 import type Mithril from 'mithril';
 import MimeTypeRow from './MimeTypeRow';
-import { parseFileTypes, permissionSlug, type FileTypeConfig } from '../utils/fileTypes';
+import { assignPermissions, parseFileTypes, type FileTypeConfig } from '../utils/fileTypes';
 import { buildPattern, MIME_PRESETS } from '../utils/mimePatterns';
 import { downloadTemplates, uploadMethods } from '../utils/uploadOptions';
 
@@ -23,7 +23,13 @@ export interface FileTypesSettingAttrs extends ComponentAttrs {
   onRowsChange?: (rows: FileTypeRow[]) => void;
 }
 
-export type FileTypeRow = { id: number; pattern: string; config: FileTypeConfig };
+export type FileTypeRow = {
+  id: number;
+  pattern: string;
+  config: FileTypeConfig;
+  /** As it was when the page was opened. A row added since has none. */
+  saved?: FileTypeConfig;
+};
 
 export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs = FileTypesSettingAttrs> extends Component<CustomAttrs> {
   /** The rows have ids, as a pattern changes while it's edited. */
@@ -32,7 +38,8 @@ export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
-    this.rows = this.attrs.rows ?? Object.entries(parseFileTypes(this.attrs.stream())).map(([pattern, config], id) => ({ id, pattern, config }));
+    this.rows =
+      this.attrs.rows ?? Object.entries(parseFileTypes(this.attrs.stream())).map(([pattern, config], id) => ({ id, pattern, config, saved: config }));
   }
 
   view(): Mithril.Children {
@@ -237,7 +244,8 @@ export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs 
   }
 
   updatePermissionLabel(row: FileTypeRow, label: string): void {
-    this.updateConfig(row, { permission_label: label || undefined, permission_slug: label ? permissionSlug(label) : undefined });
+    // Its permission is worked out along with those of the other rows.
+    this.updateConfig(row, { permission_label: label.trim() ? label : undefined, permission_slug: undefined, permission_from: undefined });
   }
 
   /** The first pattern that matches a file wins, so the order counts. */
@@ -262,7 +270,18 @@ export default class FileTypesSetting<CustomAttrs extends FileTypesSettingAttrs 
 
   protected setRows(rows: FileTypeRow[]): void {
     this.rows = rows;
+
+    const valid = assignPermissions(
+      rows.filter((row) => !this.rowError(row)),
+      this.knownPermissions()
+    );
+
     this.attrs.onRowsChange?.(rows);
-    this.attrs.stream(JSON.stringify(Object.fromEntries(rows.filter((row) => !this.rowError(row)).map(({ pattern, config }) => [pattern, config]))));
+    this.attrs.stream(JSON.stringify(Object.fromEntries(valid.map(({ pattern, config }) => [pattern, config]))));
+  }
+
+  /** The slugs of the permissions that have been given their first groups. */
+  protected knownPermissions(): string[] {
+    return JSON.parse(app.data.settings['fof-upload.seededMimePermissions'] || '[]');
   }
 }

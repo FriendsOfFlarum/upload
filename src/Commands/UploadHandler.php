@@ -77,10 +77,10 @@ class UploadHandler
 
                 $mimeConfiguration = $this->util->getMimeConfiguration($mime);
 
-                $mimePermSlug = Arr::get($mimeConfiguration, 'permission_slug');
-                if ($mimePermSlug) {
+                $mimePermission = $this->util->getPermissionForMimeConfiguration($mimeConfiguration);
+                if ($mimePermission !== null) {
                     try {
-                        $command->actor->assertCan('fof-upload.upload-mime.'.$mimePermSlug);
+                        $command->actor->assertCan($mimePermission);
                     } catch (PermissionDeniedException) {
                         throw new ValidationException([
                             'upload' => $this->translator->trans('fof-upload.api.upload_errors.mime_permission_denied'),

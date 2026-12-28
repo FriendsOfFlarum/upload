@@ -40,6 +40,8 @@ class Util
     const DEFAULT_MAX_IMAGE_WIDTH = 100;
     const DEFAULT_MAX_IMAGE_MEGAPIXELS = 64;
 
+    const MIME_PERMISSION_PREFIX = 'fof-upload.upload-mime.';
+
     /**
      * The templates used to render files.
      *
@@ -96,7 +98,12 @@ class Util
             $this->defaultMimeTypes()
         )->filter();
 
-        return $config->isEmpty() ? $this->defaultMimeTypes() : $config;
+        if ($config->isEmpty()) {
+            return $this->defaultMimeTypes();
+        }
+
+        // An empty pattern would match every file.
+        return $config->reject(fn ($_, $pattern) => trim((string) $pattern) === '');
     }
 
     public function defaultMimeTypes(): Collection
@@ -182,17 +189,31 @@ class Util
     }
 
     /**
-     * @return Collection
+     * The permissions to show in the grid. `from` is the slug of the one the file type had before, if it was given another.
+     *
+     * @return Collection<int, array{label: string, slug: string, from: string|null}>
      */
     public function getMimePermissions(): Collection
     {
         return $this->getMimeTypesConfiguration()
-            ->filter(fn ($config) => !empty(Arr::get($config, 'permission_label')))
+            ->filter(fn ($config) => trim((string) Arr::get($config, 'permission_label')) !== '')
             ->map(fn ($config) => [
-                'label' => Arr::get($config, 'permission_label'),
-                'slug'  => Arr::get($config, 'permission_slug'),
+                'label' => (string) Arr::get($config, 'permission_label'),
+                'slug'  => (string) Arr::get($config, 'permission_slug'),
+                'from'  => is_string($from = Arr::get($config, 'permission_from')) ? $from : null,
             ])
             ->values();
+    }
+
+    /**
+     * The permission a file type needs besides the one to upload, if it has one.
+     */
+    public function getPermissionForMimeConfiguration(mixed $config): ?string
+    {
+        $label = trim((string) Arr::get($config, 'permission_label'));
+        $slug = (string) Arr::get($config, 'permission_slug');
+
+        return $label === '' && $slug === '' ? null : self::MIME_PERMISSION_PREFIX.$slug;
     }
 
     public function isPrivateShared(File $model): bool

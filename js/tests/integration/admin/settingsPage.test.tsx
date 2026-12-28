@@ -315,6 +315,170 @@ describe('the file types', () => {
     });
   });
 
+  describe('with a permission', () => {
+    const permission = (permission_label: string, permission_slug: string) => ({
+      adapter: 'local',
+      template: 'file',
+      permission_label,
+      permission_slug,
+    });
+    const withPermissions = (...permissions: [string, string][]) => ({
+      'fof-upload.mimeTypes': JSON.stringify(Object.fromEntries(permissions.map(([label, slug], i) => [`^test\\/${i}$`, permission(label, slug)]))),
+    });
+    const rename = (out: any, row: number, label: string) => {
+      out.setValue(`.UploadPage-mimeTypeRow:nth-child(${row}) td:nth-child(4) input`, label);
+      out.redraw();
+    };
+    const permissions = (page: UploadPage) =>
+      (Object.values(types(page)) as any[]).map(({ permission_label, permission_slug, permission_from }) => [
+        permission_label,
+        permission_slug,
+        permission_from,
+      ]);
+
+    it('keep it when its label changes', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['图片', '']));
+
+      rename(out, 1, 'Photos');
+      rename(out, 2, '照片');
+
+      expect(permissions(page)).toEqual([
+        ['Photos', 'images', undefined],
+        ['照片', '', undefined],
+      ]);
+    });
+
+    it('have nothing to save once the label is changed back', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['Images', 'images']));
+
+      rename(out, 1, '');
+      expect(permissions(page)[0]).toEqual([undefined, undefined, undefined]);
+
+      rename(out, 1, 'Photos');
+      expect(page.isChanged()).toBeTruthy();
+
+      rename(out, 1, 'Images');
+      expect(page.isChanged()).toBeFalsy();
+    });
+
+    it('get one of their own when they stop sharing it', () => {
+      const { page, out } = open('files', {
+        ...withPermissions(['Images', 'images'], ['Images', 'images']),
+        'fof-upload.seededMimePermissions': '["images","photos"]',
+      });
+
+      rename(out, 2, 'Photos');
+
+      expect(permissions(page)).toEqual([
+        ['Images', 'images', undefined],
+        ['Photos', 'photos-2', 'images'],
+      ]);
+    });
+
+    it('share the one with the same label', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['Documents', 'documents']));
+
+      rename(out, 1, 'Photos');
+      rename(out, 2, 'photos');
+      out.setValue('.UploadPage-presetSelect', 'pdf');
+      out.redraw();
+      rename(out, 3, 'Photos ');
+
+      expect(permissions(page)).toEqual([
+        ['Photos', 'photos', 'images'],
+        ['photos', 'photos', 'documents'],
+        ['Photos ', 'photos', undefined],
+      ]);
+    });
+
+    it('do not take one that has another label', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images']));
+
+      rename(out, 1, 'Photos');
+      out.setValue('.UploadPage-presetSelect', 'pdf');
+      out.redraw();
+      rename(out, 2, 'Images');
+
+      expect(permissions(page)[1]).toEqual(['Images', 'images-2', undefined]);
+    });
+
+    it('join the one of a label that was there before', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['Documents', 'documents']));
+
+      rename(out, 1, 'documents');
+
+      expect(permissions(page)).toEqual([
+        ['documents', 'documents', 'images'],
+        ['Documents', 'documents', undefined],
+      ]);
+    });
+
+    it.each([
+      [
+        [1, 'Documents'],
+        [2, 'Reports'],
+        ['Documents', 'images'],
+        ['Reports', 'documents'],
+      ],
+      [
+        [2, 'Reports'],
+        [1, 'Documents'],
+        ['Documents', 'images'],
+        ['Reports', 'documents'],
+      ],
+      [
+        [1, 'Documents'],
+        [2, 'Images'],
+        ['Documents', 'images'],
+        ['Images', 'documents'],
+      ],
+      [
+        [2, 'Images'],
+        [1, 'Documents'],
+        ['Documents', 'images'],
+        ['Images', 'documents'],
+      ],
+    ] as [[number, string], [number, string], string[], string[]][])('keep it whichever is renamed first: %j, %j', (first, second, ...expected) => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['Documents', 'documents']));
+
+      rename(out, ...first);
+      rename(out, ...second);
+
+      expect(permissions(page)).toEqual(expected.map((permission) => [...permission, undefined]));
+    });
+
+    it('can take over the one of a label that was cleared', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['', '']));
+
+      rename(out, 1, '');
+      rename(out, 2, 'Images');
+
+      expect(permissions(page)).toEqual([
+        [undefined, undefined, undefined],
+        ['Images', 'images', undefined],
+      ]);
+    });
+
+    it('do not share it with a file type that is not saved', () => {
+      const { page, out } = open('files', withPermissions(['Images', 'images'], ['Documents', 'documents']));
+
+      out.click('.UploadPage-mimeTypeRow:nth-child(2) .UploadPage-patternToggle');
+      out.setValue('.UploadPage-mimeTypeInput', '');
+      out.redraw();
+      rename(out, 1, 'Documents');
+
+      expect(permissions(page)).toEqual([['Documents', 'images', undefined]]);
+    });
+
+    it('need more than spaces in its label', () => {
+      const { page, out } = open('files');
+
+      rename(out, 1, '  ');
+
+      expect(permissions(page)).toEqual([[undefined, undefined, undefined]]);
+    });
+  });
+
   it('are saved once per pattern, as the first rule wins', () => {
     const { page, out } = open('files', saved);
 

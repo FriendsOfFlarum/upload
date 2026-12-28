@@ -84,7 +84,7 @@ Each mime type row can be given an optional **Permission label** (e.g. `Images`,
 1. Go to **Admin → Extensions → FoF Upload**.
 2. On the **Files** tab, under **File types**, enter a label in the **Permission label** field for any type you want to restrict (e.g. `Images`).
 3. Save settings — the permission appears on the **Permissions** tab, and in **Admin → Permissions** under the Start section.
-4. Adjust which groups have that permission as needed.
+4. Adjust which groups have that permission as needed. Changing the label later only renames the permission, and the same groups keep it. File types with the same label share one permission.
 
 ### Watermark Configuration
 
