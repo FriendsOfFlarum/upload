@@ -1,12 +1,14 @@
 import app from 'flarum/admin/app';
 import extendAdminNav from './extendAdminNav';
 import extendSettingFields from './extendSettingFields';
+import addUserAttributes from '../common/addUserAttributes';
 
 export { default as extend } from './extend';
 
 app.initializers.add('fof-upload', () => {
   extendAdminNav();
   extendSettingFields();
+  addUserAttributes();
 
   const permissions = (app.data.settings['fof-upload.mimePermissions'] ?? []) as unknown as { slug: string; label: string }[];
 
@@ -22,3 +24,5 @@ app.initializers.add('fof-upload', () => {
     );
   });
 });
+
+import './admin';
