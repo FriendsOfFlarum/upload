@@ -52,13 +52,22 @@ class FileResource extends Resource\AbstractDatabaseResource
     public function scope(Builder $query, OriginalContext $context): void
     {
         $actor = $context->getActor();
+
+        // Core also runs this scope for `files` that another resource includes
+        // or eager loads. Those follow the file's visibility, not the listing
+        // rules below, and must not fail the outer request for guests.
+        if (!$context->collection instanceof self) {
+            $query->whereVisibleTo($actor);
+
+            return;
+        }
+
         $actor->assertRegistered();
 
         // Deleting looks the file up through this scope, and the listing rules
         // below would 404 everything but the actor's own visible files. The
-        // endpoint's can('delete') decides instead. Narrowed to this resource's
-        // own Delete: the scope also runs for `files` loaded from other resources.
-        if ($context->endpoint instanceof Endpoint\Delete && $context->collection instanceof self) {
+        // endpoint's can('delete') decides instead.
+        if ($context->endpoint instanceof Endpoint\Delete) {
             return;
         }
 
