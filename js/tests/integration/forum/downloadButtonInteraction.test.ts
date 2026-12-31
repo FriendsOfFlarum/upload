@@ -16,15 +16,9 @@ class TestPost extends Post<any> {
   user() {
     return null;
   }
-  controls() {
-    return [];
-  }
   /** Core redraws a post only when this, or another check of its own, changes. */
   freshness() {
     return this.attrs.html;
-  }
-  createdByStarter() {
-    return false;
   }
 }
 
@@ -40,7 +34,7 @@ let open: any;
 let alert: any;
 let canDownload = true;
 
-const post = (canDownloadFiles?: boolean) => ({ id: () => '7', discussion: () => ({ attribute: () => canDownloadFiles }) });
+const post = (canDownloadFiles?: boolean) => ({ id: () => '7', discussion: () => ({ attribute: (name: string) => ({ canDownloadFiles })[name] }) });
 const render = (component: any, attrs: any) => m.render(root, m(component, attrs));
 const click = () => (root.querySelector('[data-fof-upload-download-uuid]') as HTMLElement).click();
 
@@ -56,7 +50,7 @@ beforeAll(() => {
 beforeEach(() => {
   root = document.body.appendChild(document.createElement('div'));
   open = jest.spyOn(window, 'open').mockImplementation(() => null);
-  alert = jest.spyOn(app.alerts, 'show').mockReturnValue(1 as any);
+  alert = jest.spyOn(app.alerts, 'show').mockReturnValue(1);
   canDownload = true;
   app.session.csrfToken = 'token';
   jest
@@ -111,16 +105,18 @@ describe('Download button in a post', () => {
     const element = () => root.querySelector('[data-fof-upload-download-uuid]') as HTMLElement;
 
     render(TestPost, { post: post(true), html: button('abc') });
-    const original = element().outerHTML;
+    const original = element().innerHTML;
 
     render(TestPost, { post: post(false), html: button('abc') });
     expect(element().getAttribute('aria-disabled')).toBe('true');
+    expect(element().hasAttribute('aria-label')).toBe(true);
     expect(element().querySelector('.fa-lock')).not.toBeNull();
 
     render(TestPost, { post: post(true), html: button('abc') });
     expect(element().classList.contains('fof-upload-download-denied')).toBe(false);
     expect(element().hasAttribute('aria-disabled')).toBe(false);
-    expect(element().innerHTML).toBe(new DOMParser().parseFromString(original, 'text/html').body.firstElementChild!.innerHTML);
+    expect(element().hasAttribute('aria-label')).toBe(false);
+    expect(element().innerHTML).toBe(original);
     click();
     expect(open).toHaveBeenCalledTimes(1);
 

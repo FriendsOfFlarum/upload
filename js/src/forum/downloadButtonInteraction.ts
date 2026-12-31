@@ -140,16 +140,15 @@ function markDenied(el: HTMLElement): void {
   });
 }
 
-/** Take the lock off again, once the download is allowed. */
 function unmarkDenied(el: HTMLElement): void {
   locked.get(el)?.();
   locked.delete(el);
 }
 
 interface DownloadContext {
-  /** Whether the actor may not download here. The server checks again. */
+  /** The server checks this again. */
   denied: boolean;
-  /** The post the download starts from. Left out where there is none, like in a private message. */
+  /** Left out where there is no post, like in a private message. */
   postId?: string;
 }
 
@@ -163,8 +162,6 @@ function downloadUrl(uuid: string, postId?: string): string {
 }
 
 /**
- * Make the download buttons rendered inside a post or message work.
- *
  * Safe to run again on the same elements: editing or restoring replaces the
  * rendered HTML, so this has to follow every update, not just the first render.
  */
@@ -195,24 +192,21 @@ const BUTTON_SELECTOR = '[data-fof-upload-download-uuid]';
 export default function downloadButtonInteraction(): void {
   const canDownload = () => !!app.forum.attribute<boolean>('fof-upload.canDownload');
 
+  /** Undefined where flarum/tags is not enabled, which must not block the click. */
+  const canDownloadInTag = (post: Post['attrs']['post']) => {
+    const discussion = post.discussion();
+
+    return discussion ? discussion.attribute<boolean | undefined>('canDownloadFiles') : undefined;
+  };
+
   // A post is only redrawn for changes of its own, unlike a move to another tag.
   extend(Post.prototype, 'oninit', function (this: InstanceType<typeof Post>) {
-    this.subtree.check(() => {
-      const discussion = this.attrs.post.discussion();
-
-      return discussion ? discussion.attribute('canDownloadFiles') : undefined;
-    });
+    this.subtree.check(() => canDownloadInTag(this.attrs.post));
   });
 
   extend(Post.prototype, ['oncreate', 'onupdate'], function (this: InstanceType<typeof Post>) {
-    // Covers both the global permission and per-tag scoping (flarum/tags).
-    // canDownloadInTag is only present when tags is enabled, so an undefined
-    // value must not block the click.
-    const discussion = this.attrs.post.discussion();
-    const canDownloadInTag = discussion?.attribute('canDownloadFiles') as boolean | undefined;
-
     bindDownloadButtons(this.$(BUTTON_SELECTOR), {
-      denied: !canDownload() || canDownloadInTag === false,
+      denied: !canDownload() || canDownloadInTag(this.attrs.post) === false,
       postId: this.attrs.post.id() ?? '',
     });
   });
