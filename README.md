@@ -417,7 +417,7 @@ Map files only (no deletions):
 php flarum fof:upload --map
 ```
 
-Map and clean up files uploaded more than a month ago that have no post association — with
+Map and clean up files uploaded more than a month ago that no post or private message uses — with
 per-file confirmation:
 
 ```bash

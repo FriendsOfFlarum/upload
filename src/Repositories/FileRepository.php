@@ -381,8 +381,7 @@ class FileRepository
 
     /**
      * Ids of every post whose content has the file's uuid or URL, whoever
-     * wrote it. A wildcard character in a URL can only widen the match, which
-     * errs towards keeping a file.
+     * wrote it.
      *
      * @return list<int>
      */
@@ -406,6 +405,10 @@ class FileRepository
             ->exists();
     }
 
+    /**
+     * A wildcard character in a URL can only widen the match, which errs
+     * towards keeping a file.
+     */
     protected function whereContentUses(Builder|QueryBuilder $query, File $file): void
     {
         $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
@@ -442,18 +445,15 @@ class FileRepository
                     return;
                 }
 
-                // Before the posts: a file only messages use can't be linked, so
-                // every run would search all posts for it again. One that posts
-                // use too is kept, but only --map links it.
-                if ($hasMessages && $this->usedInMessages($file)) {
-                    return;
-                }
-
-                // Last check, so cleanup is safe without --map first: a file
-                // any post still shows is linked to it and kept.
+                // So cleanup is safe without --map first: a file any post still
+                // shows is linked to it and kept.
                 if ($posts = $this->postsUsing($file)) {
                     $file->posts()->syncWithoutDetaching($posts);
 
+                    return;
+                }
+
+                if ($hasMessages && $this->usedInMessages($file)) {
                     return;
                 }
 
