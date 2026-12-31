@@ -37,6 +37,7 @@ use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Str;
@@ -387,7 +388,7 @@ class FileRepository
      */
     public function postsUsing(File $file): array
     {
-        $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
+        $identifiers = $this->contentIdentifiers($file);
 
         if (!$identifiers) {
             return [];
@@ -404,6 +405,34 @@ class FileRepository
             ->all();
     }
 
+    /**
+     * Whether a private message of flarum/messages has the file's uuid or URL.
+     * A hidden message counts too, as it can be restored.
+     */
+    protected function usedInMessages(File $file): bool
+    {
+        $identifiers = $this->contentIdentifiers($file);
+
+        return $identifiers && $file->getConnection()
+            ->table('dialog_messages')
+            ->where(function (QueryBuilder $query) use ($identifiers) {
+                foreach ($identifiers as $identifier) {
+                    $query->orWhere('content', 'like', '%'.$identifier.'%');
+                }
+            })
+            ->exists();
+    }
+
+    /**
+     * What a post or message that uses the file has in its content.
+     *
+     * @return array<string>
+     */
+    private function contentIdentifiers(File $file): array
+    {
+        return array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
+    }
+
     public function cleanUp(Carbon $before, ?callable $confirm = null): int
     {
         /** @var Manager $manager */
@@ -411,12 +440,15 @@ class FileRepository
 
         $count = 0;
 
+        // Not whether flarum/messages is enabled: its messages stay while it's off.
+        $hasMessages = (new File())->getConnection()->getSchemaBuilder()->hasTable('dialog_messages');
+
         File::query()
             ->whereDoesntHave('posts')
             ->where('shared', false)
             ->where('created_at', '<', $before)
             // By id, not offset: deleting or linking a file takes it out of this set.
-            ->eachById(function (File $file) use ($manager, &$count, $confirm) {
+            ->eachById(function (File $file) use ($manager, &$count, $confirm, $hasMessages) {
                 try {
                     $adapter = $manager->instantiate($file->upload_method);
                 } catch (ValidationException $e) {
@@ -428,6 +460,10 @@ class FileRepository
                 if ($posts = $this->postsUsing($file)) {
                     $file->posts()->syncWithoutDetaching($posts);
 
+                    return;
+                }
+
+                if ($hasMessages && $this->usedInMessages($file)) {
                     return;
                 }
 

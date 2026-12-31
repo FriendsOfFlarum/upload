@@ -395,7 +395,8 @@ covered:
 | BBCode Image | `[URL=…][IMG]…[/IMG][/URL]` |
 
 > **Note:** Shared files (uploaded via the shared file manager) are intentionally not associated
-> with individual posts and are **never** removed by cleanup.
+> with individual posts and are **never** removed by cleanup. Files used in a private message
+> (`flarum/messages`) are kept too.
 
 #### Options
 
@@ -439,7 +440,7 @@ php flarum fof:upload --map --cleanup --cleanup-before="1 month ago" --force
 For ongoing maintenance, a daily cronjob is a sensible setup:
 
 ```bash
-# Remove files older than 24 hours (the default) that are not in any post
+# Remove files older than 24 hours (the default) that are not in any post or private message
 php flarum fof:upload --map --cleanup --force
 ```
 
