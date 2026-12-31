@@ -20,10 +20,6 @@ use FoF\Upload\Repositories\FileRepository;
 use FoF\Upload\Tests\EnhancedTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * fof:upload --cleanup must never delete a file that is only used in a private
- * message (flarum/messages).
- */
 class CleanupKeepsMessageFilesTest extends EnhancedTestCase
 {
     use RetrievesAuthorizedUsers;
@@ -37,13 +33,27 @@ class CleanupKeepsMessageFilesTest extends EnhancedTestCase
         $this->extension('flarum-messages', 'fof-upload');
 
         $file = fn (int $id, string $name) => [
-            'id'         => $id, 'uuid' => "uuid-$name", 'base_name' => "$name.zip", 'path' => "messages/$name.zip",
-            'url'        => "http://localhost/assets/files/messages/$name.zip", 'type' => 'application/zip', 'size' => 10,
-            'upload_method' => 'local', 'actor_id' => 2, 'shared' => false, 'created_at' => self::OLD,
+            'id'            => $id,
+            'uuid'          => "uuid-$name",
+            'base_name'     => "$name.zip",
+            'path'          => "messages/$name.zip",
+            'url'           => "http://localhost/assets/files/messages/$name.zip",
+            'type'          => 'application/zip',
+            'size'          => 10,
+            'upload_method' => 'local',
+            'actor_id'      => 2,
+            'shared'        => false,
+            'created_at'    => self::OLD,
         ];
         $message = fn (int $id, string $content, ?string $hiddenAt = null) => [
-            'id'         => $id, 'dialog_id' => 1, 'user_id' => 2, 'number' => $id, 'content' => $content,
-            'created_at' => self::OLD, 'updated_at' => self::OLD, 'hidden_at' => $hiddenAt,
+            'id'         => $id,
+            'dialog_id'  => 1,
+            'user_id'    => 2,
+            'number'     => $id,
+            'content'    => $content,
+            'created_at' => self::OLD,
+            'updated_at' => self::OLD,
+            'hidden_at'  => $hiddenAt,
         ];
 
         $this->prepareDatabase([

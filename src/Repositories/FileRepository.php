@@ -388,49 +388,36 @@ class FileRepository
      */
     public function postsUsing(File $file): array
     {
-        $identifiers = $this->contentIdentifiers($file);
-
-        if (!$identifiers) {
-            return [];
-        }
-
         return Post::query()
-            ->where(function (Builder $query) use ($identifiers) {
-                foreach ($identifiers as $identifier) {
-                    $query->orWhere('content', 'like', '%'.$identifier.'%');
-                }
-            })
+            ->where(fn (Builder $query) => $this->whereContentUses($query, $file))
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
     }
 
     /**
-     * Whether a private message of flarum/messages has the file's uuid or URL.
      * A hidden message counts too, as it can be restored.
      */
     protected function usedInMessages(File $file): bool
     {
-        $identifiers = $this->contentIdentifiers($file);
-
-        return $identifiers && $file->getConnection()
+        return $file->getConnection()
             ->table('dialog_messages')
-            ->where(function (QueryBuilder $query) use ($identifiers) {
-                foreach ($identifiers as $identifier) {
-                    $query->orWhere('content', 'like', '%'.$identifier.'%');
-                }
-            })
+            ->where(fn (QueryBuilder $query) => $this->whereContentUses($query, $file))
             ->exists();
     }
 
-    /**
-     * What a post or message that uses the file has in its content.
-     *
-     * @return array<string>
-     */
-    private function contentIdentifiers(File $file): array
+    protected function whereContentUses(Builder|QueryBuilder $query, File $file): void
     {
-        return array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
+        $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
+
+        if (!$identifiers) {
+            // Without a condition, every row would match.
+            $query->whereRaw('1 = 0');
+        }
+
+        foreach ($identifiers as $identifier) {
+            $query->orWhere('content', 'like', '%'.$identifier.'%');
+        }
     }
 
     public function cleanUp(Carbon $before, ?callable $confirm = null): int
@@ -455,15 +442,18 @@ class FileRepository
                     return;
                 }
 
+                // Before the posts: a file only messages use can't be linked, so
+                // every run would search all posts for it again. One that posts
+                // use too is kept, but only --map links it.
+                if ($hasMessages && $this->usedInMessages($file)) {
+                    return;
+                }
+
                 // Last check, so cleanup is safe without --map first: a file
                 // any post still shows is linked to it and kept.
                 if ($posts = $this->postsUsing($file)) {
                     $file->posts()->syncWithoutDetaching($posts);
 
-                    return;
-                }
-
-                if ($hasMessages && $this->usedInMessages($file)) {
                     return;
                 }
 
