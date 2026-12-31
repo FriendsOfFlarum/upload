@@ -111,6 +111,9 @@ describe('Download button in a post', () => {
     expect(element().getAttribute('aria-disabled')).toBe('true');
     expect(element().hasAttribute('aria-label')).toBe(true);
     expect(element().querySelector('.fa-lock')).not.toBeNull();
+    click();
+    expect(open).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledTimes(1);
 
     render(TestPost, { post: post(true), html: button('abc') });
     expect(element().classList.contains('fof-upload-download-denied')).toBe(false);

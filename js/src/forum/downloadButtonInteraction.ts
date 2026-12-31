@@ -114,9 +114,7 @@ function markDenied(el: HTMLElement): void {
   el.classList.add('fof-upload-download-denied');
   el.setAttribute('aria-disabled', 'true');
 
-  el.querySelectorAll('i').forEach((icon) => {
-    swapToLockIcon(icon);
-  });
+  icons.forEach(({ icon }) => swapToLockIcon(icon));
 
   const reasonText = app.translator.trans('fof-upload.forum.states.permission_required', {}, true);
 
