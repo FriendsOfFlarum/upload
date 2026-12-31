@@ -37,6 +37,7 @@ use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Str;
@@ -380,28 +381,46 @@ class FileRepository
 
     /**
      * Ids of every post whose content has the file's uuid or URL, whoever
-     * wrote it. A wildcard character in a URL can only widen the match, which
-     * errs towards keeping a file.
+     * wrote it.
      *
      * @return list<int>
      */
     public function postsUsing(File $file): array
     {
-        $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
-
-        if (!$identifiers) {
-            return [];
-        }
-
         return Post::query()
-            ->where(function (Builder $query) use ($identifiers) {
-                foreach ($identifiers as $identifier) {
-                    $query->orWhere('content', 'like', '%'.$identifier.'%');
-                }
-            })
+            ->where(fn (Builder $query) => $this->whereContentUses($query, $file))
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /**
+     * A hidden message counts too, as it can be restored.
+     */
+    protected function usedInMessages(File $file): bool
+    {
+        return $file->getConnection()
+            ->table('dialog_messages')
+            ->where(fn (QueryBuilder $query) => $this->whereContentUses($query, $file))
+            ->exists();
+    }
+
+    /**
+     * A wildcard character in a URL can only widen the match, which errs
+     * towards keeping a file.
+     */
+    protected function whereContentUses(Builder|QueryBuilder $query, File $file): void
+    {
+        $identifiers = array_filter([$file->uuid, $file->url], fn (?string $value) => $value !== null && $value !== '');
+
+        if (!$identifiers) {
+            // Without a condition, every row would match.
+            $query->whereRaw('1 = 0');
+        }
+
+        foreach ($identifiers as $identifier) {
+            $query->orWhere('content', 'like', '%'.$identifier.'%');
+        }
     }
 
     public function cleanUp(Carbon $before, ?callable $confirm = null): int
@@ -411,23 +430,30 @@ class FileRepository
 
         $count = 0;
 
+        // Not whether flarum/messages is enabled: its messages stay while it's off.
+        $hasMessages = (new File())->getConnection()->getSchemaBuilder()->hasTable('dialog_messages');
+
         File::query()
             ->whereDoesntHave('posts')
             ->where('shared', false)
             ->where('created_at', '<', $before)
             // By id, not offset: deleting or linking a file takes it out of this set.
-            ->eachById(function (File $file) use ($manager, &$count, $confirm) {
+            ->eachById(function (File $file) use ($manager, &$count, $confirm, $hasMessages) {
                 try {
                     $adapter = $manager->instantiate($file->upload_method);
                 } catch (ValidationException $e) {
                     return;
                 }
 
-                // Last check, so cleanup is safe without --map first: a file
-                // any post still shows is linked to it and kept.
+                // So cleanup is safe without --map first: a file any post still
+                // shows is linked to it and kept.
                 if ($posts = $this->postsUsing($file)) {
                     $file->posts()->syncWithoutDetaching($posts);
 
+                    return;
+                }
+
+                if ($hasMessages && $this->usedInMessages($file)) {
                     return;
                 }
 

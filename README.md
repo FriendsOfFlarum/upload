@@ -372,8 +372,8 @@ Adapter names currently available:
 ### MapFilesCommand
 
 The `php flarum fof:upload` command helps you keep file storage clean by mapping uploaded files to
-the posts they appear in, and removing files that were never used in any post (e.g. uploaded by a
-user who never submitted their draft, or by spammers abusing the upload endpoint).
+the posts they appear in, and removing files that were never used in any post or private message
+(e.g. uploaded by a user who never submitted their draft, or by spammers abusing the upload endpoint).
 
 #### How matching works
 
@@ -397,12 +397,15 @@ covered:
 > **Note:** Shared files (uploaded via the shared file manager) are intentionally not associated
 > with individual posts and are **never** removed by cleanup.
 
+Files used in a private message (`flarum/messages`) are never removed either. `--map` doesn't link
+them, as links are only made to posts.
+
 #### Options
 
 | Option | Description |
 |---|---|
 | `--map` | Scan all posts and link files to the posts where they appear. Safe to run at any time. |
-| `--cleanup` | Delete files that have no post associations and were uploaded before the cutoff date. Always run `--map` first. |
+| `--cleanup` | Delete files that no post or private message uses and that were uploaded before the cutoff date. Always run `--map` first. |
 | `--cleanup-before=DATE` | Set the cutoff date for cleanup. Any date string accepted by PHP's `strtotime` works: `"yesterday"`, `"1 week ago"`, `"2024-01-01"`, `"now"`. Defaults to 24 hours ago. |
 | `--force` | Skip per-file confirmation prompts. **Use with caution.** |
 
@@ -414,7 +417,7 @@ Map files only (no deletions):
 php flarum fof:upload --map
 ```
 
-Map and clean up files uploaded more than a month ago that have no post association — with
+Map and clean up files uploaded more than a month ago that no post or private message uses — with
 per-file confirmation:
 
 ```bash
@@ -439,7 +442,7 @@ php flarum fof:upload --map --cleanup --cleanup-before="1 month ago" --force
 For ongoing maintenance, a daily cronjob is a sensible setup:
 
 ```bash
-# Remove files older than 24 hours (the default) that are not in any post
+# Remove files older than 24 hours (the default) that are not in any post or private message
 php flarum fof:upload --map --cleanup --force
 ```
 
